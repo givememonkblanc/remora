@@ -271,9 +271,10 @@ fn needs_gemini_thought_signature(body: &Value) -> bool {
         msgs.iter().any(|m| {
             m["role"] == "assistant"
                 && m["tool_calls"].as_array().is_some_and(|calls| {
-                    calls
-                        .iter()
-                        .any(|c| c.as_object().is_some_and(|o| !o.contains_key("extra_content")))
+                    calls.iter().any(|c| {
+                        c.as_object()
+                            .is_some_and(|o| !o.contains_key("extra_content"))
+                    })
                 })
         })
     })
@@ -851,8 +852,10 @@ mod tests {
 
     #[test]
     fn rewrites_max_tokens_for_openai_gpt5_aliases() {
-        let mut m: crate::config::Model =
-            serde_json::from_value(json!({"id": "gpt-5.4", "provider": "openai", "baseUrl": "https://api.openai.com/v1"})).unwrap();
+        let mut m: crate::config::Model = serde_json::from_value(
+            json!({"id": "gpt-5.4", "provider": "openai", "baseUrl": "https://api.openai.com/v1"}),
+        )
+        .unwrap();
         let body = json!({"model": "gpt-5.4", "max_tokens": 4096, "messages": []});
         let wire = adapt_provider_wire(&m, &body).unwrap();
         assert!(wire.get("max_tokens").is_none());

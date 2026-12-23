@@ -60,10 +60,8 @@ fn lookup_key(prompt: &str) -> Option<&str> {
         .is_some_and(|p| p.eq_ignore_ascii_case("look up "))
     {
         &s[8..]
-    } else if let Some(k) = s.strip_suffix(" 조회해") {
-        k
     } else {
-        return None;
+        s.strip_suffix(" 조회해")?
     };
     (!key.is_empty() && !key.contains(char::is_whitespace)).then_some(key)
 }

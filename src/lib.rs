@@ -180,12 +180,20 @@ impl App {
             if let Some(&idx) = route_by_id.get(&model.id) {
                 let pool = Pool::new(model.parallel);
                 let running = routes[idx].running.clone();
-                routes[idx] = Self::make_route(&self.client, &self.console, idx, model, pool, running);
+                routes[idx] =
+                    Self::make_route(&self.client, &self.console, idx, model, pool, running);
             } else {
                 let idx = routes.len();
                 let id = model.id.clone();
                 let pool = Pool::new(model.parallel);
-                routes.push(Self::make_route(&self.client, &self.console, idx, model, pool, None));
+                routes.push(Self::make_route(
+                    &self.client,
+                    &self.console,
+                    idx,
+                    model,
+                    pool,
+                    None,
+                ));
                 route_by_id.insert(id, idx);
             }
         }

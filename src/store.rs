@@ -208,6 +208,7 @@ impl Store {
             .copied()
             .unwrap_or(0)
     }
+    #[allow(clippy::too_many_arguments)]
     pub async fn reserve(
         self: &Arc<Self>,
         s: &Snapshot,

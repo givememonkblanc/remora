@@ -230,10 +230,7 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
         }
         "/admin/login-link" => {
             let (ticket, expires) = app.console.issue_ticket();
-            let url = format!(
-                "http://127.0.0.1:{}/console/t/{ticket}",
-                app.console.port()
-            );
+            let url = format!("http://127.0.0.1:{}/console/t/{ticket}", app.console.port());
             return Ok(json!({"url": url, "expiresInSeconds": expires}));
         }
         "/admin/simulate" => {

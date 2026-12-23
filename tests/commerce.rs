@@ -1900,7 +1900,10 @@ async fn login_ticket_is_single_use_and_zero_model_onboarding_updates_live_gate(
         .post(format!("{url}/console/providers"))
         .header("origin", &url)
         .header("cookie", &cookie)
-        .form(&[("provider", "gemini"), ("api_key", "AIza-test-secret-012345")])
+        .form(&[
+            ("provider", "gemini"),
+            ("api_key", "AIza-test-secret-012345"),
+        ])
         .send()
         .await
         .unwrap();

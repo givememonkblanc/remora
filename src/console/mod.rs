@@ -330,10 +330,23 @@ async fn dispatch(app: &App, req: Request) -> Response {
             if !console.redeem_ticket(query.t.trim()) {
                 return Redirect::to("/console?page=connect&denied=true").into_response();
             }
-            let page = match query.page.as_deref() {
-                Some(p @ ("connect" | "overview" | "routes" | "models" | "kpi" | "usage" | "requests" | "guide")) => p,
-                _ => "connect",
-            };
+            let page = query
+                .page
+                .as_deref()
+                .filter(|p| {
+                    matches!(
+                        *p,
+                        "connect"
+                            | "overview"
+                            | "routes"
+                            | "models"
+                            | "kpi"
+                            | "usage"
+                            | "requests"
+                            | "guide"
+                    )
+                })
+                .unwrap_or("connect");
             let id = console.start_session(session);
             return console.redirect_to(&format!("/console?page={page}"), Some(id));
         }

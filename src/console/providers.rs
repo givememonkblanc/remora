@@ -228,11 +228,7 @@ fn build_gate_targets(models: &[Model], preferred_flagship: &str) -> Vec<String>
     }
     let mut out = Vec::new();
     let mut seen = HashSet::new();
-    for id in local_ids
-        .into_iter()
-        .chain(cheap_ids)
-        .chain(flagship_ids)
-    {
+    for id in local_ids.into_iter().chain(cheap_ids).chain(flagship_ids) {
         if seen.insert(id.clone()) {
             out.push(id);
         }
@@ -341,13 +337,7 @@ pub(super) fn submit(app: &App, form: ProviderForm) -> Check<&'static str> {
         } else {
             None
         };
-        let models = provider_models(
-            &provider,
-            key,
-            key_file,
-            &form.base_url,
-            &form.model_id,
-        )?;
+        let models = provider_models(&provider, key, key_file, &form.base_url, &form.model_id)?;
         let tag = match provider.as_str() {
             "openai" => "openai",
             "gemini" => "gemini",
@@ -397,11 +387,15 @@ pub(super) fn submit(app: &App, form: ProviderForm) -> Check<&'static str> {
                     .get(customer)
                     .is_some_and(|a| a.models.contains_key("remora-gate"));
             if should_update {
-                let account = next_rules.entry(customer.clone()).or_insert_with(|| Account {
-                    request_limit: 100_000,
-                    models: BTreeMap::new(),
-                });
-                account.models.insert("remora-gate".into(), gate_offer.clone());
+                let account = next_rules
+                    .entry(customer.clone())
+                    .or_insert_with(|| Account {
+                        request_limit: 100_000,
+                        models: BTreeMap::new(),
+                    });
+                account
+                    .models
+                    .insert("remora-gate".into(), gate_offer.clone());
                 changed = true;
             }
         }
@@ -462,7 +456,9 @@ pub(super) fn error_message(code: &str) -> &'static str {
     match code {
         "invalid_api_key" => "API 키 형식을 확인하세요 (공백 없는 출력 가능 ASCII 문자열).",
         "invalid_model_id" => "로컬 모델 ID 형식을 확인하세요 (예: qwen3-coder).",
-        "invalid_endpoint" => "엔드포인트는 로컬 http://127.0.0.1:.../v1 또는 https://.../v1 형식이어야 합니다.",
+        "invalid_endpoint" => {
+            "엔드포인트는 로컬 http://127.0.0.1:.../v1 또는 https://.../v1 형식이어야 합니다."
+        }
         "invalid_flagship" => "지원하지 않는 플래그십 모델입니다.",
         "invalid_provider" => "지원하지 않는 공급자입니다.",
         _ => "공급자 연결을 저장하지 못했습니다. 설정 파일 권한과 상태를 확인하세요.",
@@ -487,15 +483,29 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
     let gate_targets: Vec<String> = cat
         .aliases
         .get("remora-gate")
-        .map(|idxs| idxs.iter().map(|&i| cat.routes[i].model.id.clone()).collect())
+        .map(|idxs| {
+            idxs.iter()
+                .map(|&i| cat.routes[i].model.id.clone())
+                .collect()
+        })
         .unwrap_or_default();
 
     let banner = match saved {
-        Some("openai") => r#"<p class="notice" role="status">OpenAI API 키를 저장했고 <code>gpt-5.4</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#,
-        Some("gemini") => r#"<p class="notice" role="status">Gemini API 키를 저장했고 <code>gemini-3.5-flash-lite</code> · <code>gemini-4-neon</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#,
-        Some("anthropic") => r#"<p class="notice" role="status">Anthropic API 키를 저장했고 <code>claude-sonnet-4-6</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#,
-        Some("ollama") => r#"<p class="notice" role="status">로컬 Ollama 모델을 등록했고 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#,
-        Some("gate") => r#"<p class="notice" role="status"><code>remora-gate</code> 우선순위 라우팅을 업데이트했습니다.</p>"#,
+        Some("openai") => {
+            r#"<p class="notice" role="status">OpenAI API 키를 저장했고 <code>gpt-5.4</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+        }
+        Some("gemini") => {
+            r#"<p class="notice" role="status">Gemini API 키를 저장했고 <code>gemini-3.5-flash-lite</code> · <code>gemini-4-neon</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+        }
+        Some("anthropic") => {
+            r#"<p class="notice" role="status">Anthropic API 키를 저장했고 <code>claude-sonnet-4-6</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+        }
+        Some("ollama") => {
+            r#"<p class="notice" role="status">로컬 Ollama 모델을 등록했고 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+        }
+        Some("gate") => {
+            r#"<p class="notice" role="status"><code>remora-gate</code> 우선순위 라우팅을 업데이트했습니다.</p>"#
+        }
         _ => "",
     };
 
@@ -503,7 +513,11 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
         if models.is_empty() {
             r#"<span class="status warn">미설정</span>"#.into()
         } else {
-            let joined = models.iter().map(|s| escape(s)).collect::<Vec<_>>().join(", ");
+            let joined = models
+                .iter()
+                .map(|s| escape(s))
+                .collect::<Vec<_>>()
+                .join(", ");
             format!(r#"<span class="status good">연결됨</span> <code>{joined}</code>"#)
         }
     };

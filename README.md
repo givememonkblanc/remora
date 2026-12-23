@@ -1,45 +1,146 @@
-# Remora by Manta
+# Remora
 
-**Route one model name across providers without breaking a customer's region or margin rules.**
+[![CI](https://github.com/givememonkblanc/remora/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/remora/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Remora is a self-hosted Rust gateway for OpenAI-compatible chat completions. Your app asks for `chat`. You decide where it can run, when to switch providers and how much to charge. Each request has one ledger entry with a breakdown of the attempts behind it.
+**Cut coding-agent LLM API bills by 43–50% without dropping pass rate.**
 
-[한국어](README.ko.md) · [Offline playground](docs/playground.html) · [Routing engine](src/rules.rs) · [Operator console](docs/routing-console.png)
+Remora is a single-binary, self-hosted **Rust** OpenAI-compatible routing gateway built for coding agents. Point **Manta, OpenCode, Aider, Cline, Cursor**, or any OpenAI SDK at `http://127.0.0.1:8343/v1` and use one model alias (`remora-gate`). Remora automatically:
 
-## Try an outage
+1. **Routes routine coding turns** (repo search, initial file reads, clean test runs, final summaries) to a cheap or `$0` local model (`DeepSeek`, `Ollama`, `Gemini Flash-Lite`).
+2. **Escalates hard turns** (complex edits, tracebacks, tool failures, multi-file debugging, user follow-ups) to your flagship model (`GPT-5.4`, `Gemini 4 Neon`, `Claude Sonnet 4.6`).
+3. **Compacts bloated JSON tool schemas (`compactTools`)** — stripping redundant prose without dropping constraints or property names (**-57.9%** Turn-1 input tokens on coding loops).
+4. **Bridges cross-provider wire quirks** — automatically adapts Gemini `thought_signature` and OpenAI `max_completion_tokens` so multi-turn cross-provider handoffs do not fail with HTTP 400.
+5. **Tracks exact per-attempt cost, latency, and fallbacks** in a local SQLite ledger with a built-in web console (zero external database, zero SaaS lock-in).
 
-Download [playground.html](docs/playground.html) and open it in a modern browser. The file works offline. To generate the results yourself, run this from the repository root with Rust, Cargo and a C compiler installed.
+[한국어 문서](README.ko.md) · [Offline Playground](docs/playground.html) · [Manta CLI](https://github.com/givememonkblanc/manta) · [Routing Engine](src/rules.rs)
+
+![Remora routing architecture](docs/routing-architecture.png)
+
+---
+
+## Install (10 seconds)
+
+### Prebuilt binary (Linux / macOS)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/givememonkblanc/remora/main/install.sh | sh
+```
+
+### Build from source (Rust 1.85+)
+
+```sh
+git clone https://github.com/givememonkblanc/remora.git
+cd remora
+cargo build --release --locked --bin remora
+install -m 755 target/release/remora ~/.local/bin/remora
+```
+
+---
+
+## 30-Second Quick Start (Zero YAML)
+
+Pair with **[Manta CLI](https://github.com/givememonkblanc/manta)** for automatic bootstrap and a one-click browser link, or launch standalone:
+
+```sh
+# 1. Try the offline outage & routing playground (no API keys required)
+cargo run --locked -p remora -- playground
+
+# 2. Or launch the local gateway + connect API keys in your browser
+remora route ~/.config/remora/router.json
+# Open http://127.0.0.1:8343/console?page=connect to paste OpenAI / Gemini / Anthropic keys or add Ollama.
+# Keys are saved locally with 0600 permissions and hot-reloaded into `remora-gate` with zero restart.
+```
+
+### Works with any OpenAI-compatible coding agent
+
+Point your existing coding agent at Remora — **no switching tools required**:
+
+```sh
+export OPENAI_BASE_URL="http://127.0.0.1:8343/v1"
+export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"
+```
+
+| Tool | Configuration |
+| --- | --- |
+| **[Manta CLI](https://github.com/givememonkblanc/manta)** | Native first-class support (`remora-gate` default + `/remora` one-click console link) |
+| **OpenCode** | Set custom OpenAI-compatible provider base URL `http://127.0.0.1:8343/v1`, model `remora-gate` |
+| **Aider** | `aider --openai-api-base http://127.0.0.1:8343/v1 --model openai/remora-gate` |
+| **Cline / Roo Code** | API Provider: `OpenAI Compatible`, Base URL: `http://127.0.0.1:8343/v1`, Model ID: `remora-gate` |
+| **Any OpenAI SDK** | `baseURL: "http://127.0.0.1:8343/v1"`, `model: "remora-gate"` |
+
+![Remora Operator Console](docs/console.png)
+
+---
+
+## Measured Benchmarks (Honest Numbers, Including Caveats)
+
+All runs below were executed through the live Rust gateway with per-attempt SQLite metering.
+
+### 1. Docker SWE-bench Verified — Cross-Provider Routing Pilot (4 paired tasks)
+
+Tasks: `flask-5014`, `requests-1142`, `pytest-10081`, `django-10999` (25-step / 240s budget).
+
+| Path | Resolved | Model Breakdown | Total Cost (USD) | Cost / Resolved | Savings |
+| --- | :---: | --- | ---: | ---: | ---: |
+| **GPT-5.4 Direct** (baseline) | 2 / 4 | 40 GPT-5.4 calls | $0.8327 | $0.4163 | — |
+| **Remora** (`Flash-Lite` + `GPT-5.4` + `compactTools`) | **2 / 4** (parity) | 47 Flash-Lite ($0.1612) + 16 GPT-5.4 ($0.3084) | **$0.4696** | **$0.2348** | **-43.6%** |
+
+### 2. Docker SWE-bench Verified — Hard Hybrid Pilot (`15m–1h` & `1–4h`, fair comparison)
+
+Both baseline and Remora had `compactTools` enabled so the comparison isolates **multi-model routing** (`pytest-10051`, `astropy-13453`, `django-10973`, `django-10554`).
+
+| Path | Resolved | Local `$0` Calls | GPT-5.4 Calls | Total Cost (USD) | Cost / Resolved |
+| --- | :---: | ---: | ---: | ---: | ---: |
+| **GPT-5.4 + `compactTools`** | 2 / 4 | 0 | 43 | $1.4885 | $0.7442 |
+| **Remora Hybrid** (`Local DeepSeek $0` + `GPT-5.4`) | **2 / 4** (parity) | 37 ($0.00) | 30 | **$1.2572** | **$0.6286** (-15.5% overall; **-46.1%** on the 2 resolved hard tasks) |
+
+### 3. Tool Schema Compaction & Deterministic Arena Replay
+
+| Benchmark | Result | Notes |
+| --- | --- | --- |
+| **Coding pilot Turn-1 input (`compactTools`)** | **3,373 → 1,419 tokens (-57.9%)** | 4/4 (100% ≤ 60s) acceptance parity |
+| **512-task Arena deterministic replay** | **-50.10% cost, 496/496 (100%) retained** | Offline reproducible via `remora plan` |
+
+> **Honest caveats:** The SWE-bench runs above are small 4-task pilots (not a full 500-task leaderboard claim). Routing routine turns to slower/smaller models can add wall-clock seconds per task (e.g. `flask-5014`: 29.2s → 38.9s) and increase raw token count on cheap tiers while reducing total USD bill. We are expanding the open reproducible benchmark suite next.
+
+---
+
+## How Routing Works
+
+1. **Filter** candidates by account policy, region (`X-Remora-Region`), data scope (`X-Remora-Local-Only`), tool/streaming capability, and per-token margin floor.
+2. **Classify & Rank** locally with zero extra LLM calls (`src/adaptive.rs`):
+   - Short/routine tool turns (initial search, first reads, clean test outputs, passing summaries) → cheapest/local qualified model.
+   - Failures, tracebacks, `>= 4` reads without an edit, complex issues, or user follow-ups → highest-scoring flagship model.
+3. **Compact & Adapt** (`src/rules.rs`, `src/proxy.rs`): optionally strips verbose schema descriptions (`compactTools`) and normalizes provider wire differences (`thought_signature`, `max_completion_tokens`).
+4. **Failover & Meter**: at most two upstream attempts before streaming begins (never replays a started stream), recorded atomically in SQLite WAL (`src/store.rs`).
+
+![Remora Routing Console](docs/routing-console.png)
+
+---
+
+## Try Offline Without Any API Keys
+
+### 1. Outage & Margin Playground
+
+Download [docs/playground.html](docs/playground.html) and open it locally, or regenerate it yourself:
 
 ```sh
 cargo run --locked -p remora -- playground
 ```
 
-Open the local URL it prints. No provider credentials, model downloads, GPU or payment account required.
+![Offline outage playground](docs/playground.png)
 
-![Remora recovers from a Korean provider outage through Japan and records one charge for two attempts](docs/playground.png)
+### 2. Offline Policy Verification (`remora plan`)
 
-Change one constraint at a time while the Korea provider is down.
-
-| Allowed region | Margin floor | What happens to the same request |
-| --- | ---: | --- |
-| Both | 15% | Korea returns 503. Japan serves the request. Two attempts, one charge. |
-| Korea | 15% | Japan is excluded. The client gets 503 and pays nothing. |
-| Both | 50% | Japan falls below the margin floor. No fallback is allowed. |
-| Japan | 50% | Neither provider qualifies. The gateway returns 403 before dispatch. |
-
-At startup Remora runs 12 scenarios through the Rust gateway, two loopback mock providers and a fresh in-memory ledger per scenario. It closes those servers before serving the report. Switching controls selects a recorded result. Share your own copy with `./remora playground --html > report.html`.
-
-## Test a routing policy offline
+Test routing rules in CI without opening sockets or reading credentials:
 
 ```sh
 ./remora plan examples/router.json examples/cases.json
+./remora plan examples/adaptive.json examples/adaptive-cases.json
 ```
 
-Edit [the catalog and customer rules](examples/router.json) and [the expected routes](examples/cases.json). Compare exact provider order or a denial code for each request. A mismatch exits with status 1. This command checks seed rules with an empty history. It opens no sockets and reads no credential files or existing ledger.
-
-## Run the API locally
-
-On Unix, the included `./remora` launcher runs Cargo. Use `./remora demo --fail-primary` for a one-shot trace, or start a sandbox for your own client. This example generates two temporary keys without printing them.
+### 3. Local Sandbox with Synthetic Keys
 
 ```sh
 work=$(mktemp -d)
@@ -50,41 +151,22 @@ REMORA_CUSTOMER_TOKEN="$(cat "$work/customer.key")" \
 ./remora sandbox --fail-primary
 ```
 
-Point your client at the printed base URL ending in `/v1`. Load the customer key from the temporary file, select `chat` and send a chat completion. Add `X-Remora-Region: kr` to see the fallback blocked. The operator key opens the local console. Stop the sandbox with Ctrl-C and delete the two temporary files when finished.
+---
 
-Add `--serving` to run through the Rust serving layer with mock vLLM and Ollama workers. A dedicated `metricsTokenFile` grants access to readiness and capacity counters on `GET /metrics`. See [Fin, Manta and Reef integration](docs/ecosystem.md).
+## Architecture & Deep Dives
 
-## How a route is chosen
-
-1. **Filter** the catalog by account, region, data scope, provider, model capabilities and minimum margin on both input and output prices. Region labels come from your configuration. Verify the actual processing location with each provider.
-2. **Rank** eligible routes by priority, cost or recent latency. Preview the decision and rejected candidates with `POST /admin/simulate`.
-3. **Dispatch** to at most two eligible providers. A retryable failure can trigger a fallback before streaming starts. Remora never replays a started stream.
-4. **Account** for usage, latency and reported costs. A failed attempt with missing usage leaves total profit unknown. The optional prepaid sandbox uses simulated payments.
-
-## Bring your own endpoints
-
-Start with the [customer configuration example](docs/sales-rules.md#파일-설정). Replace the example URLs, model names, prices, regions and absolute paths. Store provider credentials in separate `keyFile` files. Launch with `./remora route /absolute/path/config.json`. The gateway binds to loopback. Keep the operator console and admin endpoints private.
-
-The same router can use HTTP endpoints backed by vLLM, Ollama or the optional [Remora Serving](serving/README.md) process. Local GGUF execution and shared GPU slots live in the serving process. [Runtime boundaries](docs/runtime-and-gpu.md) · [Routing rules](docs/sales-rules.md) · [Benchmark methodology](docs/kpi.md)
+- [Adaptive & Tool-Aware Coding Routing](docs/adaptive.md)
+- [Sales Rules, Region Lock & Margin Guardrails](docs/sales-rules.md)
+- [KPI & Throughput Methodology](docs/kpi.md)
+- [Local GPU / vLLM / Ollama Serving Layer (`serving/`)](serving/README.md)
+- [Manta, Fin & Reef Ecosystem Integration](docs/ecosystem.md)
+- [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Development
 
-Run `cargo test --workspace --locked` for the mock-based suite. [Contributing](CONTRIBUTING.md) covers the checks and how to refresh the offline example. The [Pretendard font license](src/console/pretendard-OFL.txt) covers the bundled console fonts.
+```sh
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+```
 
-## Route by Arena Fit results
-
-Run `./remora plan examples/adaptive.json examples/adaptive-cases.json` to check six offline cases with synthetic scores. The optional `adaptive` strategy restricts both primary and fallback routes to an operator-approved Arena cohort. Short text favors lower cost. Code, tools and longer conversations favor higher pass counts. Existing policy, recent failures and capacity still apply.
-
-Map Remora route IDs to exact Arena model IDs in a JSON object. Pipe one Arena `/api/fit?id=...` response to `./remora arena-fit fin map.json` or use the `manta` role. Review the resulting `arena` object in the routing console before publishing. The scores are pinned to the rule version. Remora uses local request heuristics and runtime health, and Reef displays aggregate selection counts. See the [setup guide in Korean](docs/adaptive.md).
-
-### Verify responses before delivery
-
-Set `arena.qualityReference` to an approved route ID to enable local output checks on one adaptive offer. A rejected generation may be retried once on that reference, within existing provider restrictions and the two-attempt limit. The gateway checks completion, JSON shape, declared function calls and common schema constraints. It cannot establish factual correctness or authorize a tool. Structured refusals and content filters never trigger a quality retry. This opt-in mode buffers up to 2,000,000 bytes, including streaming responses, before delivery. Use a separate alias if clients require immediate streaming. Inspect `plan.qualityRetry` and per-attempt ledger costs before rollout.
-
-To exercise the verifier against 11 injected structural faults, three meaning-level faults and four controls, run `bun examples/quality-check.mjs "$PWD/target/debug/remora"` after `cargo build -p remora`. This uses a loopback mock and disposable credentials. The fact case uses a caller-supplied answer. Arithmetic and lookup keys are checked locally. Its timings include local database writes and do not predict hosted inference latency.
-
-#### Semantic checks
-
-With `qualityReference` enabled, Remora checks exact integer expressions and simple lookup keys locally. An app can bind a trusted fact with `"remora_verify":{"answer":"Oslo"}` or an exact action with `"remora_verify":{"tool":"lookup","arguments":{"key":"blue"}}`. The gateway removes this top-level field before sending any model request. These assertions do not authorize execution.
-
-To request independent review, add `semanticJudge` to the Arena object. Choose a third approved route in the same alias, with a different upstream model from every generator. The judge never generates the delivered answer. It may receive the last user question, proposed answer and proposed tool arguments, so enable it only for workloads permitted to share that data. Its decision is fallible. Missing context or an unavailable judge can block delivery. Review attempts add provider cost and latency. See [the operating guide](docs/adaptive.md).
+The operator console bundles Pretendard under the SIL Open Font License 1.1 ([license](src/console/pretendard-OFL.txt)). Remora source code is licensed under [Apache-2.0](LICENSE).

@@ -253,9 +253,12 @@ fn is_routine_coding_turn(body: &Value) -> bool {
     if names.is_empty() {
         return false;
     }
-    let clean_verify_or_edit = names
-        .iter()
-        .all(|n| matches!(*n, "edit_file" | "write_file" | "apply_patch" | "run_command"));
+    let clean_verify_or_edit = names.iter().all(|n| {
+        matches!(
+            *n,
+            "edit_file" | "write_file" | "apply_patch" | "run_command"
+        )
+    });
 
     let search_only = names.iter().all(|n| {
         matches!(
@@ -456,7 +459,8 @@ mod tests {
     fn coding_turns_route_routine_steps_cheap_and_escalate_diagnosis_or_failures() {
         let tools = coding_tools();
         // Single-turn Arena prompt (no system message) stays on Intent::Tools
-        let arena_t1 = json!({"messages": [{"role": "user", "content": "Fix bug in foo.py"}], "tools": tools});
+        let arena_t1 =
+            json!({"messages": [{"role": "user", "content": "Fix bug in foo.py"}], "tools": tools});
         assert!(matches!(Intent::classify(&arena_t1, true), Intent::Tools));
 
         // Real coding session Turn 1 (with system prompt): cheap/local tier starts file search
@@ -472,7 +476,10 @@ mod tests {
             {"role": "assistant", "tool_calls": [{"function": {"name": "read_file"}}]},
             {"role": "tool", "content": "def parse(): ..."}
         ], "tools": tools});
-        assert!(matches!(Intent::classify(&hard_after_read, true), Intent::Tools));
+        assert!(matches!(
+            Intent::classify(&hard_after_read, true),
+            Intent::Tools
+        ));
 
         // After grep_search on concise issue -> Routine
         let after_grep = json!({"messages": [
@@ -481,7 +488,10 @@ mod tests {
             {"role": "assistant", "tool_calls": [{"function": {"name": "grep_search"}}]},
             {"role": "tool", "content": "foo.py:10: def bar():"}
         ], "tools": tools});
-        assert!(matches!(Intent::classify(&after_grep, true), Intent::Routine));
+        assert!(matches!(
+            Intent::classify(&after_grep, true),
+            Intent::Routine
+        ));
 
         // 4th read_file with no edit yet -> Tools (escalate to flagship!)
         let after_read4 = json!({"messages": [
@@ -496,7 +506,10 @@ mod tests {
             {"role": "assistant", "tool_calls": [{"function": {"name": "read_file"}}]},
             {"role": "tool", "content": "f4"}
         ], "tools": tools});
-        assert!(matches!(Intent::classify(&after_read4, true), Intent::Tools));
+        assert!(matches!(
+            Intent::classify(&after_read4, true),
+            Intent::Tools
+        ));
 
         // After clean edit_file -> Routine (cheap model runs tests)
         let after_edit = json!({"messages": [
@@ -504,7 +517,10 @@ mod tests {
             {"role": "assistant", "tool_calls": [{"function": {"name": "edit_file"}}]},
             {"role": "tool", "content": "Replaced 1 occurrence in foo.py"}
         ], "tools": tools});
-        assert!(matches!(Intent::classify(&after_edit, true), Intent::Routine));
+        assert!(matches!(
+            Intent::classify(&after_edit, true),
+            Intent::Routine
+        ));
 
         // After failing pytest -> Tools (escalate to strong model!)
         let after_fail = json!({"messages": [
@@ -520,7 +536,10 @@ mod tests {
             {"role": "assistant", "tool_calls": [{"function": {"name": "run_command"}}]},
             {"role": "tool", "content": "6 passed in 0.12s"}
         ], "tools": tools});
-        assert!(matches!(Intent::classify(&after_pass, true), Intent::Routine));
+        assert!(matches!(
+            Intent::classify(&after_pass, true),
+            Intent::Routine
+        ));
 
         // Non-coding toolsets (Fin / Arena 512) stay on Intent::Tools
         let fin = json!({"messages": [{"role": "user", "content": "Watch url"}],
