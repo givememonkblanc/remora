@@ -1,19 +1,54 @@
-# Remora
+<p align="center">
+  <img src="docs/remora-banner.png" alt="Remora — LLM routing gateway in Rust" width="100%">
+</p>
 
-[![CI](https://github.com/givememonkblanc/remora/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/remora/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/remora/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/remora/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/givememonkblanc/remora/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/remora?include_prereleases&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Rust-single%20binary-orange.svg" alt="Rust">
+  <a href="https://github.com/givememonkblanc/remora/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/remora?style=social" alt="GitHub stars"></a>
+</p>
 
-**Cut coding-agent LLM API bills by 43–50% without dropping pass rate.**
+<h3 align="center">Cut coding-agent LLM API bills by 43–50% without dropping SWE-bench pass rate.</h3>
 
-Remora is a single-binary, self-hosted **Rust** OpenAI-compatible routing gateway built for coding agents. Point **Manta, OpenCode, Aider, Cline, Cursor**, or any OpenAI SDK at `http://127.0.0.1:8343/v1` and use one model alias (`remora-gate`). Remora automatically:
+<p align="center">
+  Single-binary Rust proxy that routes routine agent turns to local/cheap models, escalates hard edits to GPT-5.4 / Gemini 4 Neon / Claude, and strips 58% of bloated JSON tool schemas — zero markup, zero external DB, zero switching tools.
+</p>
 
-1. **Routes routine coding turns** (repo search, initial file reads, clean test runs, final summaries) to a cheap or `$0` local model (`DeepSeek`, `Ollama`, `Gemini Flash-Lite`).
-2. **Escalates hard turns** (complex edits, tracebacks, tool failures, multi-file debugging, user follow-ups) to your flagship model (`GPT-5.4`, `Gemini 4 Neon`, `Claude Sonnet 4.6`).
-3. **Compacts bloated JSON tool schemas (`compactTools`)** — stripping redundant prose without dropping constraints or property names (**-57.9%** Turn-1 input tokens on coding loops).
-4. **Bridges cross-provider wire quirks** — automatically adapts Gemini `thought_signature` and OpenAI `max_completion_tokens` so multi-turn cross-provider handoffs do not fail with HTTP 400.
-5. **Tracks exact per-attempt cost, latency, and fallbacks** in a local SQLite ledger with a built-in web console (zero external database, zero SaaS lock-in).
+<p align="center">
+  <a href="#install-10-seconds">Install</a> ·
+  <a href="#30-second-quick-start-zero-yaml">30s Quick Start</a> ·
+  <a href="#measured-benchmarks-honest-numbers-including-caveats">Benchmarks</a> ·
+  <a href="#why-remora">Why Remora</a> ·
+  <a href="docs/playground.html">Offline Playground</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a>
+</p>
 
-[한국어 문서](README.ko.md) · [Offline Playground](docs/playground.html) · [Manta CLI](https://github.com/givememonkblanc/manta) · [Routing Engine](src/rules.rs)
+---
+
+<p align="center">
+  <img src="docs/remora-demo.gif" alt="Remora live operator console, routing policy, failover, and SQLite ledger" width="100%">
+  <br>
+  <sub>Live Remora console: model catalog, routing rules, automatic failover, and per-attempt SQLite cost ledger. (<a href="https://github.com/givememonkblanc/remora/releases/tag/v0.1.0">Full HD narrated tour in Releases</a>)</sub>
+</p>
+
+---
+
+## Why Remora?
+
+Coding agents burn most of their bill repeating giant JSON tool schemas and sending trivial `grep`/`read_file`/test-pass turns to $15–$40/M flagship models. Remora sits at `http://127.0.0.1:8343/v1` under **any** OpenAI-compatible coding agent (**Manta, OpenCode, Aider, Cline, Cursor**) and fixes both in one single binary:
+
+| Capability | **Remora** | LiteLLM | OpenRouter | Direct API |
+| --- | :---: | :---: | :---: | :---: |
+| Single Rust binary (no Python / Postgres / Redis) | **Yes** | No | SaaS | — |
+| 0% fee markup & keys stay on disk (`0600`) | **Yes** | Yes | No | Yes |
+| Tool-aware coding router (cheap search/read → flagship edit/debug) | **Yes** | Manual | Basic | No |
+| Automatic JSON tool-schema compaction (`compactTools`, **-57.9%** Turn-1 tokens) | **Yes** | No | No | No |
+| Cross-provider wire adapter (Gemini `thought_signature` + GPT-5 `max_completion_tokens`) | **Yes** | Partial | Yes | No |
+| Built-in web UI for 1-click API key setup + live SQLite cost ledger | **Yes** | Separate DB | Cloud UI | No |
+| Region lock & hard per-token margin guardrails | **Yes** | No | Partial | No |
 
 ![Remora routing architecture](docs/routing-architecture.png)
 
@@ -40,7 +75,7 @@ install -m 755 target/release/remora ~/.local/bin/remora
 
 ## 30-Second Quick Start (Zero YAML)
 
-Pair with **[Manta CLI](https://github.com/givememonkblanc/manta)** for automatic bootstrap and a one-click browser link, or launch standalone:
+Pair with **[Manta CLI](https://github.com/givememonkblanc/manta)** for automatic bootstrap and a one-click browser link (`/remora`), or launch standalone:
 
 ```sh
 # 1. Try the offline outage & routing playground (no API keys required)
@@ -54,7 +89,7 @@ remora route ~/.config/remora/router.json
 
 ### Works with any OpenAI-compatible coding agent
 
-Point your existing coding agent at Remora — **no switching tools required**:
+Point your existing coding agent at Remora — **keep the agent you already love**:
 
 ```sh
 export OPENAI_BASE_URL="http://127.0.0.1:8343/v1"
@@ -102,7 +137,7 @@ Both baseline and Remora had `compactTools` enabled so the comparison isolates *
 | **Coding pilot Turn-1 input (`compactTools`)** | **3,373 → 1,419 tokens (-57.9%)** | 4/4 (100% ≤ 60s) acceptance parity |
 | **512-task Arena deterministic replay** | **-50.10% cost, 496/496 (100%) retained** | Offline reproducible via `remora plan` |
 
-> **Honest caveats:** The SWE-bench runs above are small 4-task pilots (not a full 500-task leaderboard claim). Routing routine turns to slower/smaller models can add wall-clock seconds per task (e.g. `flask-5014`: 29.2s → 38.9s) and increase raw token count on cheap tiers while reducing total USD bill. We are expanding the open reproducible benchmark suite next.
+> **Honest caveats:** The SWE-bench runs above are 4-task pilots (not a full 500-task leaderboard claim). Routing routine turns to smaller/local models can add wall-clock seconds per task (e.g. `flask-5014`: 29.2s → 38.9s) and increase raw token count on cheap tiers while reducing total USD bill. Expanding to a larger open reproducible suite is next on the roadmap.
 
 ---
 
@@ -112,7 +147,7 @@ Both baseline and Remora had `compactTools` enabled so the comparison isolates *
 2. **Classify & Rank** locally with zero extra LLM calls (`src/adaptive.rs`):
    - Short/routine tool turns (initial search, first reads, clean test outputs, passing summaries) → cheapest/local qualified model.
    - Failures, tracebacks, `>= 4` reads without an edit, complex issues, or user follow-ups → highest-scoring flagship model.
-3. **Compact & Adapt** (`src/rules.rs`, `src/proxy.rs`): optionally strips verbose schema descriptions (`compactTools`) and normalizes provider wire differences (`thought_signature`, `max_completion_tokens`).
+3. **Compact & Adapt** (`src/rules.rs`, `src/proxy.rs`): strips verbose schema descriptions (`compactTools`) and normalizes provider wire differences (`thought_signature`, `max_completion_tokens`).
 4. **Failover & Meter**: at most two upstream attempts before streaming begins (never replays a started stream), recorded atomically in SQLite WAL (`src/store.rs`).
 
 ![Remora Routing Console](docs/routing-console.png)
@@ -170,3 +205,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 The operator console bundles Pretendard under the SIL Open Font License 1.1 ([license](src/console/pretendard-OFL.txt)). Remora source code is licensed under [Apache-2.0](LICENSE).
+
+---
+
+<p align="center">
+  <sub>If Remora saves you money on coding-agent API bills, consider giving the repo a ⭐ — it helps other developers discover it!</sub>
+</p>
