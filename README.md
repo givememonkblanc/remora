@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/remora-banner.png" alt="Remora — LLM routing gateway in Rust" width="100%">
+  <img src="docs/brand/social.png" alt="Remora — LLM routing gateway in Rust" width="100%">
 </p>
 
 <p align="center">
