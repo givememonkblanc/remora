@@ -1,0 +1,280 @@
+{
+  "before": {
+    "standard": [
+      {
+        "at": 1797825834,
+        "profile": "release",
+        "options": {
+          "requests": 2000,
+          "rps": 1000,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 2000,
+          "successfulRps": 999.5785486960917,
+          "p50Us": 623,
+          "p95Us": 1185,
+          "p99Us": 1824
+        },
+        "routed": {
+          "succeeded": 2000,
+          "successfulRps": 999.3097622572175,
+          "p50Us": 1290,
+          "p95Us": 2332,
+          "p99Us": 3459
+        },
+        "p95DeltaUs": 1147,
+        "matchedLoad": true,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      },
+      {
+        "at": 1797825838,
+        "profile": "release",
+        "options": {
+          "requests": 2000,
+          "rps": 1000,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 2000,
+          "successfulRps": 1000.0,
+          "p50Us": 741,
+          "p95Us": 1093,
+          "p99Us": 1839
+        },
+        "routed": {
+          "succeeded": 2000,
+          "successfulRps": 999.6203986519037,
+          "p50Us": 1358,
+          "p95Us": 2334,
+          "p99Us": 3597
+        },
+        "p95DeltaUs": 1241,
+        "matchedLoad": true,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      },
+      {
+        "at": 1797825842,
+        "profile": "release",
+        "options": {
+          "requests": 2000,
+          "rps": 1000,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 2000,
+          "successfulRps": 999.7933412166805,
+          "p50Us": 726,
+          "p95Us": 1018,
+          "p99Us": 1421
+        },
+        "routed": {
+          "succeeded": 2000,
+          "successfulRps": 999.5879098882695,
+          "p50Us": 1352,
+          "p95Us": 2336,
+          "p99Us": 4285
+        },
+        "p95DeltaUs": 1318,
+        "matchedLoad": true,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    ],
+    "stretch": {
+      "at": 1797825889,
+      "profile": "release",
+      "options": {
+        "requests": 10000,
+        "rps": 10000,
+        "concurrency": 32
+      },
+      "direct": {
+        "succeeded": 10000,
+        "successfulRps": 9983.495146055608,
+        "p50Us": 1093,
+        "p95Us": 3192,
+        "p99Us": 4943
+      },
+      "routed": {
+        "succeeded": 10000,
+        "successfulRps": 992.2582166353312,
+        "p50Us": 30158,
+        "p95Us": 54560,
+        "p99Us": 66998
+      },
+      "p95DeltaUs": 51368,
+      "matchedLoad": false,
+      "savingsPct": 45.45454545454545,
+      "marginPct": 63.63636363636363,
+      "failoverOk": true,
+      "regionBlocked": true,
+      "duplicateBlocked": true
+    }
+  },
+  "after": {
+    "standard": [
+      {
+        "at": 1797826010,
+        "profile": "release",
+        "options": {
+          "requests": 2000,
+          "rps": 1000,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 2000,
+          "successfulRps": 999.5906881048302,
+          "p50Us": 721,
+          "p95Us": 1271,
+          "p99Us": 2419
+        },
+        "routed": {
+          "succeeded": 2000,
+          "successfulRps": 999.9812553513684,
+          "p50Us": 1214,
+          "p95Us": 1979,
+          "p99Us": 2868
+        },
+        "p95DeltaUs": 708,
+        "matchedLoad": true,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      },
+      {
+        "at": 1797826014,
+        "profile": "release",
+        "options": {
+          "requests": 2000,
+          "rps": 1000,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 2000,
+          "successfulRps": 999.6805840591426,
+          "p50Us": 701,
+          "p95Us": 1378,
+          "p99Us": 2111
+        },
+        "routed": {
+          "succeeded": 2000,
+          "successfulRps": 999.770531667801,
+          "p50Us": 1155,
+          "p95Us": 8966,
+          "p99Us": 18669
+        },
+        "p95DeltaUs": 7588,
+        "matchedLoad": true,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      },
+      {
+        "at": 1797826018,
+        "profile": "release",
+        "options": {
+          "requests": 2000,
+          "rps": 1000,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 2000,
+          "successfulRps": 999.3526972722174,
+          "p50Us": 643,
+          "p95Us": 1023,
+          "p99Us": 1689
+        },
+        "routed": {
+          "succeeded": 2000,
+          "successfulRps": 999.9200983847783,
+          "p50Us": 1090,
+          "p95Us": 2353,
+          "p99Us": 7753
+        },
+        "p95DeltaUs": 1330,
+        "matchedLoad": true,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    ],
+    "stretch": {
+      "at": 1797826006,
+      "profile": "release",
+      "options": {
+        "requests": 10000,
+        "rps": 10000,
+        "concurrency": 32
+      },
+      "direct": {
+        "succeeded": 10000,
+        "successfulRps": 7159.134145135856,
+        "p50Us": 2802,
+        "p95Us": 8226,
+        "p99Us": 18071
+      },
+      "routed": {
+        "succeeded": 10000,
+        "successfulRps": 3947.3184391716636,
+        "p50Us": 7729,
+        "p95Us": 11284,
+        "p99Us": 14388
+      },
+      "p95DeltaUs": 3058,
+      "matchedLoad": false,
+      "savingsPct": 45.45454545454545,
+      "marginPct": 63.63636363636363,
+      "failoverOk": true,
+      "regionBlocked": true,
+      "duplicateBlocked": true
+    },
+    "sustained": {
+      "at": 1797826050,
+      "profile": "release",
+      "options": {
+        "requests": 10000,
+        "rps": 1000,
+        "concurrency": 32
+      },
+      "direct": {
+        "succeeded": 10000,
+        "successfulRps": 999.7067563170815,
+        "p50Us": 692,
+        "p95Us": 1256,
+        "p99Us": 2414
+      },
+      "routed": {
+        "succeeded": 10000,
+        "successfulRps": 999.8980928861183,
+        "p50Us": 1122,
+        "p95Us": 1874,
+        "p99Us": 2852
+      },
+      "p95DeltaUs": 618,
+      "matchedLoad": true,
+      "savingsPct": 45.45454545454545,
+      "marginPct": 63.63636363636363,
+      "failoverOk": true,
+      "regionBlocked": true,
+      "duplicateBlocked": true
+    }
+  }
+}

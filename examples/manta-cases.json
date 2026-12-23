@@ -1,0 +1,11 @@
+[
+  {"customer":"manta","request":{"model":"text-auto"},"inputTokens":128,"outputTokens":64,"expect":["DeepSeek-V4-Flash-Vision-Exp","smol-reserve"]},
+  {"customer":"manta","request":{"model":"text-auto","tools":[{"type":"function","function":{"name":"check"}}]},"inputTokens":128,"outputTokens":64,"expect":["DeepSeek-V4-Flash-Vision-Exp"]},
+  {"customer":"manta","request":{"model":"DeepSeek-V4-Flash-Vision-Exp"},"inputTokens":128,"outputTokens":64,"expect":["DeepSeek-V4-Flash-Vision-Exp"]},
+  {"customer":"ide","request":{"model":"DeepSeek-V4-Flash-Vision-Exp","tools":[{"type":"function","function":{"name":"check"}}]},"inputTokens":128,"outputTokens":64,"expect":["DeepSeek-V4-Flash-Vision-Exp"]},
+  {"customer":"office","request":{"model":"DeepSeek-V4-Flash-Vision-Exp"},"inputTokens":128,"outputTokens":64,"expect":["DeepSeek-V4-Flash-Vision-Exp"]},
+  {"customer":"fin","request":{"model":"DeepSeek-V4-Flash-Vision-Exp","tools":[{"type":"function","function":{"name":"check"}}]},"inputTokens":128,"outputTokens":64,"expect":["DeepSeek-V4-Flash-Vision-Exp"]},
+  {"customer":"fin","request":{"model":"text-auto"},"inputTokens":128,"outputTokens":64,"expect":"model_not_allowed"},
+  {"customer":"arena","request":{"model":"smol-local"},"inputTokens":128,"outputTokens":64,"expect":["smol-local"]},
+  {"customer":"arena","request":{"model":"text-auto"},"inputTokens":128,"outputTokens":64,"expect":"model_not_allowed"}
+]

@@ -1,0 +1,8 @@
+[
+  {"customer":"manta","request":{"model":"auto","messages":[{"role":"user","content":"안녕하세요"}]},"inputTokens":8,"outputTokens":20,"expect":["small","large"]},
+  {"customer":"manta","request":{"model":"auto","messages":[{"role":"user","content":"이 함수의 오류를 고쳐줘"}]},"inputTokens":20,"outputTokens":300,"expect":["large","small"]},
+  {"customer":"manta","request":{"model":"auto","tools":[{"type":"function","function":{"name":"lookup"}}]},"inputTokens":200,"outputTokens":50,"expect":["large","small"]},
+  {"customer":"manta","localOnly":true,"request":{"model":"auto","messages":[{"role":"user","content":"Debug this Rust code"}]},"inputTokens":150,"outputTokens":100,"expect":["small"]},
+  {"customer":"manta","request":{"model":"auto","provider":{"only":["unrated"]}},"inputTokens":8,"outputTokens":20,"expect":"provider_unavailable"},
+  {"customer":"manta","region":"jp","request":{"model":"auto"},"inputTokens":8,"outputTokens":20,"expect":"region_not_allowed"}
+]

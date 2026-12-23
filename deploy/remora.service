@@ -1,0 +1,14 @@
+[Unit]
+Description=Remora model gateway
+After=manta-serve.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/remora route %h/.config/remora/router.json
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

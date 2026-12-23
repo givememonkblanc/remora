@@ -1,0 +1,16 @@
+[Unit]
+Description=Manta Serve - local model serving
+After=network.target
+
+[Service]
+WorkingDirectory=%h/project/remora/serving
+ExecStart=%h/.local/bin/remora-serving %h/.config/manta-serve/config.json
+UMask=0077
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+KillMode=mixed
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

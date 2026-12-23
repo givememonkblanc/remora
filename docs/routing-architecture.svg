@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1580 1090" width="1580" height="1090" role="img" aria-labelledby="title desc" xml:lang="ko">
+  <title id="title">Remora 라우팅 규칙 아키텍처</title>
+  <desc id="desc">운영자 정책과 공급처 정보를 바탕으로 요청의 허용 후보를 선별한다. 우선순위에 따라 최대 두 곳을 선택하고, 응답 시작 전 전환할 수 있는 오류가 발생한 경우에만 두 번째 후보를 시도한다. 운영자는 규칙을 미리 시험하고 이전 버전으로 복원할 수 있다.</desc>
+  <defs>
+    <style>
+      svg{--bg:#f6f8fc;--paper:#fff;--ink:#132541;--sub:#465e7b;--edge:#d1dceb;--blue:#1c59c9;--tint:#edf4ff;--lav:#7440b7;--line:#6c81a0;--teal:#03765f;--mint:#e2f5ed;--warn:#a04425;--sand:#fff0e6}
+      @media(prefers-color-scheme:dark){svg{--bg:#0e1725;--paper:#152338;--ink:#eff5ff;--sub:#bdcce0;--edge:#384f6d;--blue:#8dbaff;--tint:#192f4b;--lav:#d2acff;--line:#99b0cc;--teal:#76e6c7;--mint:#143e3a;--warn:#ffc39a;--sand:#4d2c24}}
+      text{font:400 20px Pretendard,"Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;fill:var(--ink);letter-spacing:-.45px}
+      .title{font-size:37px;font-weight:700;letter-spacing:-1.1px}
+      .brand{font:bold 37px Arial,sans-serif;letter-spacing:-1.4px}
+      .head{font-size:25px;font-weight:700}
+      .h{font-size:22px;font-weight:700}
+      .s{font-size:18px;fill:var(--sub)}
+      .tag{font-size:17px;font-weight:700;letter-spacing:.2px}
+      .number{font:700 18px Arial,sans-serif;fill:var(--blue);text-anchor:middle}
+      .blue{fill:var(--blue)}.future{fill:var(--lav)}.ok{fill:var(--teal)}.warn{fill:var(--warn)}.center{text-anchor:middle}
+      .box{fill:var(--paper);stroke:var(--edge);stroke-width:1.6}
+      .cut{stroke:var(--edge);stroke-width:1.4;fill:none}
+      .main,.feed,.plan{fill:none;stroke-width:3;stroke-linejoin:round}
+      .main{stroke:var(--blue);marker-end:url(#blueArrow)}
+      .feed{stroke:var(--line);marker-end:url(#grayArrow)}
+      .icon{fill:none;stroke:var(--blue);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+    <marker id="blueArrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0 10 5 0 10Z" fill="var(--blue)"/></marker>
+    <marker id="grayArrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0 10 5 0 10Z" fill="var(--line)"/></marker>
+    <g id="now"><circle r="5" fill="var(--blue)"/></g>
+    <g id="fish" fill="var(--blue)"><path d="M1 19 8 6l7 6C22 5 31 5 39 9 32 19 22 24 13 22l-8 9 2-10Z"/><path opacity=".68" d="M18 25q9 0 17-8-3 9-13 12Z"/><circle cx="31.5" cy="11.7" r="1.65" fill="var(--ink)"/></g>
+  </defs>
+  <rect width="1580" height="1090" fill="var(--bg)"/>
+  <use xlink:href="#fish" transform="translate(42 26) scale(1.48)"/>
+  <text x="111" y="66" class="brand">Remora</text>
+  <path d="M277 35v36" class="cut"/>
+  <text x="305" y="66" class="title">라우팅 규칙 아키텍처</text>
+  <text x="1534" y="60" text-anchor="end" class="s">Rust 라우터 · SQLite 원장</text>
+
+  <path d="M46 96H1534" class="cut"/>
+
+  <!-- Request path -->
+  <rect class="box" x="484" y="128" width="612" height="124" rx="18"/>
+  <text x="790" y="164" class="h center">고객 앱   /   Fin → Manta</text>
+  <text x="790" y="199" class="center">OpenAI 호환 API  ·  /v1/chat/completions</text>
+  <use xlink:href="#now" x="607" y="225"/><text x="623" y="232" class="s">게이트웨이 키 인증</text>
+  <use xlink:href="#now" x="812" y="225"/><text x="828" y="232" class="s">고객별 키와 요청 한도</text>
+  <path class="main" d="M790 252V293"/>
+
+  <!-- Operations -->
+  <rect class="box" x="46" y="128" width="374" height="518" rx="18"/>
+  <g class="icon" transform="translate(73 156)"><path d="M0 4h6m8 0h13M0 14h15m8 0h4M0 24h6m8 0h13"/><circle cx="10" cy="4" r="4"/><circle cx="19" cy="14" r="4"/><circle cx="10" cy="24" r="4"/></g>
+  <text x="115" y="178" class="head">운영자 규칙 관리</text>
+  <path d="M72 201H394M72 342H394M72 483H394" class="cut"/>
+  <use xlink:href="#now" x="80" y="232"/><text x="99" y="240" class="h">라우팅 설정</text>
+  <text x="99" y="275">허용 지역과 공급처 목록</text>
+  <text x="99" y="308">모델 별칭과 기본 순서</text>
+  <use xlink:href="#now" x="80" y="374"/><text x="99" y="382" class="h">규칙 시뮬레이터</text>
+  <text x="99" y="417">실제 요청과 같은 엔진으로</text>
+  <text x="99" y="450">선택 사유와 예상 마진 확인</text>
+  <use xlink:href="#now" x="80" y="516"/><text x="99" y="524" class="h">검증한 규칙 배포</text>
+  <text x="99" y="559">요청마다 규칙 버전 고정</text>
+  <text x="99" y="592">문제가 생기면 이전 버전 복원</text>
+  <path class="feed" d="M420 234H452V378H481"/>
+  <path class="feed" d="M420 518H452V438H481"/>
+
+  <!-- Shared decision engine -->
+  <rect x="484" y="296" width="612" height="350" rx="20" fill="var(--tint)" stroke="var(--blue)" stroke-width="2.5"/>
+  <text x="514" y="340" class="head blue">라우팅 규칙 엔진</text>
+  <text x="1065" y="339" text-anchor="end" class="s blue">Remora · Rust</text>
+  <path d="M514 361H1066M568 452H1066M568 546H1066" class="cut"/>
+  <circle cx="535" cy="404" r="21" fill="var(--paper)"/><text class="number" x="535" y="410">01</text>
+  <text x="574" y="397" class="h">허용 후보 선별</text>
+  <text x="1065" y="396" text-anchor="end" class="s warn">후보가 없으면 요청 거절</text>
+  <use xlink:href="#now" x="580" y="424"/><text x="596" y="431" class="s">모델 · 처리 지역 · 로컬 전용 · 공급처 · 도구 · SSE</text>
+  <circle cx="535" cy="499" r="21" fill="var(--paper)"/><text class="number" x="535" y="505">02</text>
+  <text x="574" y="490" class="h">우선순위 결정</text>
+  <use xlink:href="#now" x="580" y="517"/><text x="596" y="524" class="s">지정 순서</text>
+  <use xlink:href="#now" x="710" y="517"/><text x="728" y="524" class="s">최소 마진 충족 후 단가 또는 지연 비교</text>
+  <circle cx="535" cy="594" r="21" fill="var(--paper)"/><text class="number" x="535" y="600">03</text>
+  <text x="574" y="583" class="h">실행 계획 확정</text>
+  <use xlink:href="#now" x="580" y="611"/><text x="596" y="618" class="s">첫 공급처와 예비 공급처 선정 · 최대 두 곳</text>
+
+  <!-- Registry and measurements -->
+  <rect class="box" x="1160" y="128" width="374" height="310" rx="18"/>
+  <g class="icon" transform="translate(1186 154)"><ellipse cx="14" cy="5" rx="13" ry="5"/><path d="M1 5v18c0 7 26 7 26 0V5M1 14c0 7 26 7 26 0"/></g>
+  <text class="head" x="1229" y="178">모델과 공급처 정보</text>
+  <path class="cut" d="M1186 201H1508"/>
+  <use xlink:href="#now" x="1194" y="233"/><text x="1213" y="241" class="h">모델 카탈로그</text>
+  <text x="1213" y="276">실제 모델 ID · 주소 · 처리 지역</text>
+  <text x="1213" y="309">지원 기능 · 입력과 출력 단가</text>
+  <use xlink:href="#now" x="1194" y="356"/><text x="1213" y="364" class="h">고객별 판매 조건</text>
+  <text x="1213" y="399">허용 모델 · 판매 단가 · 최소 마진</text>
+  <path d="M1160 275H1128V397H1099" class="feed"/>
+  <path d="M1160 397H1144V479H1099" class="feed"/>
+  <rect class="box" x="1160" y="474" width="374" height="172" rx="18"/>
+  <text x="1187" y="517" class="head">공급처 상태</text>
+  <use xlink:href="#now" x="1194" y="551"/><text x="1213" y="558">준비 상태 · 대기량 · 지연</text>
+  <use xlink:href="#now" x="1194" y="593"/><text x="1213" y="600">최근 관측값을 순위에 반영</text>
+  <path d="M1160 519H1099" class="feed"/>
+
+  <!-- Execution and providers -->
+  <path d="M790 646V691" class="main"/>
+  <rect class="box" x="484" y="694" width="612" height="116" rx="18"/>
+  <use xlink:href="#now" x="636" y="733"/><text class="head" x="655" y="742">요청 실행과 장애 전환</text>
+  <text x="790" y="781" class="center">응답 시작 전, 전환 가능한 오류에만 예비 후보 호출</text>
+  <path d="M790 810V838H624V865" class="main"/><path d="M790 838H956V865" class="main"/>
+  <rect x="711" y="824" width="158" height="28" fill="var(--bg)"/>
+  <text x="790" y="845" class="s blue center">한 번에 한 곳</text>
+  <rect class="box" x="484" y="868" width="280" height="132" rx="18"/>
+  <text x="624" y="909" class="h center">외부 공급처</text>
+  <text x="624" y="944" class="s center">OpenAI 호환 API</text>
+  <text x="624" y="973" class="s center">공급처별 인증</text>
+  <rect class="box" x="788" y="868" width="308" height="132" rx="18"/>
+  <text x="942" y="909" class="h center">자체 서빙</text>
+  <text x="942" y="944" class="s center">vLLM · Ollama · Manta Serve</text>
+  <text x="942" y="973" class="s center">GPU 할당은 서빙 인프라 담당</text>
+
+  <!-- Audit and accounting -->
+  <path d="M1096 752H1157" class="feed"/>
+  <path d="M1347 694V649" class="feed"/>
+  <rect class="box" x="1160" y="694" width="374" height="306" rx="18"/>
+  <g class="icon" transform="translate(1186 722)"><path d="M1 1v25h27M7 19v-6m8 6V3m8 16V8"/></g>
+  <text x="1229" y="745" class="head">사용량과 정산</text>
+  <path d="M1186 769H1508" class="cut"/>
+  <use xlink:href="#now" x="1194" y="802"/><text x="1213" y="810" class="h">시도별 계측 · Reef용 요약</text>
+  <text x="1213" y="844">토큰 · 추정 원가 · 지연 · 결과</text>
+  <use xlink:href="#now" x="1194" y="889"/><text x="1213" y="897" class="h">고객별 사용량 원장</text>
+  <text x="1213" y="932">시도별 원가와 고객 청구액 분리</text>
+  <text x="1213" y="965">중복 청구 방지 · 매출과 마진 집계</text>
+
+  <!-- Concrete example -->
+  <rect class="box" x="46" y="694" width="374" height="306" rx="18"/>
+  <text x="73" y="742" class="head">예시 · 한국에서만 처리</text>
+  <text x="73" y="779" class="s">chat  /  X-Remora-Region: kr</text>
+  <path d="M72 802H394" class="cut"/>
+  <text x="74" y="842" class="h">한국 A</text><text x="176" y="842">첫 시도</text>
+  <rect x="299" y="816" width="94" height="36" rx="9" fill="var(--sand)"/><text x="346" y="841" class="tag center warn">503</text>
+  <text x="74" y="900" class="h">일본 A</text><text x="176" y="900">지역 불일치</text>
+  <rect x="299" y="874" width="94" height="36" rx="9" fill="var(--bg)"/><text x="346" y="899" class="tag center">제외</text>
+  <text x="74" y="958" class="h">한국 B</text><text x="176" y="958">예비 후보</text>
+  <rect x="299" y="932" width="94" height="36" rx="9" fill="var(--mint)"/><text x="346" y="957" class="tag center ok">200</text>
+  <path d="M46 1029H1534" class="cut"/>
+  <text x="46" y="1065" class="s">처리 지역은 운영자가 확인해 등록합니다. 장애가 발생해도 지역 제한은 유지됩니다.</text>
+  <text x="1534" y="1065" text-anchor="end" class="s">로그에서 API 키와 요청 본문 제외</text>
+</svg>

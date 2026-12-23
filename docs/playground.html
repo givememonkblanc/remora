@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Remora · Routing playground</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fb;color:#172744;font:15px/1.5 system-ui,sans-serif;word-break:keep-all;--line:#dae2ec;--blue:#265ccc;--sub:#536780;--mono:ui-monospace,Consolas,monospace}
+main,header{max-width:1120px;margin:auto;padding:0 36px}
+nav{background:white;border-bottom:1px solid var(--line)}
+header,header div,.outcome,.route,.paths,.options,fieldset,footer{display:flex;align-items:center}
+header{height:68px;gap:16px}
+header strong{font-size:21px;letter-spacing:-.7px}
+header div{gap:9px}
+svg{color:var(--blue);width:36px}
+header small{margin-right:auto;border-left:1px solid var(--line);padding-left:16px}
+small,footer,legend,p{color:var(--sub);font-size:14px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.045em;margin:30px 0 3px;line-height:1.25}
+main>p{font-size:16px}
+.options{gap:30px;margin:26px 0}
+fieldset{border:0;padding:0;margin:0;min-width:0;gap:4px}
+legend{padding:0 0 7px;font-weight:550}
+label{position:relative;cursor:pointer;font-size:14px;display:block;font-weight:550;padding:8px 17px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#425570;text-align:center}
+label:hover{border-color:#a1b5cf}
+label:has(:checked){border-color:#82a5eb;color:#194db5;background:#eaf1ff}
+label:has(:focus-visible){outline:3px solid #437be5;outline-offset:2px}
+input{position:absolute;opacity:0;width:1px;height:1px}
+header label{padding:5px 12px;font-size:13px}
+article{border:1px solid var(--line);border-radius:16px;background:white;box-shadow:0 4px 14px #15294c06;overflow:hidden}
+.outcome{justify-content:space-between;padding:19px 28px;border-bottom:1px solid #e6ebf1}
+h2{font-size:21px;letter-spacing:-.6px}
+h2:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 4px var(--bg);margin:0 14px 2px 3px}
+em{background:var(--bg);color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;border-radius:6px;white-space:nowrap;padding:4px 10px}
+.outcome em{font-family:var(--mono)}
+.ok{--fg:#087651;--bg:#e0f8ee}
+.bad{--fg:#b32d3a;--bg:#fff0f1}
+.warn{--fg:#915500;--bg:#fff4de}
+.muted{--fg:#53647a;--bg:#eef2f7}
+.paths{background:radial-gradient(#dbe2ee .85px,transparent .85px) 0 0/16px 16px;padding:26px 7%;gap:15%}
+.alias,.route{position:relative;border:1px solid #cfdaea;background:#fff;border-radius:11px;padding:14px 18px;box-shadow:0 2px 5px #182c4708}
+.alias{width:32%;border-color:#a3bfef;box-shadow:inset 4px 0 var(--blue);padding-left:22px}
+.alias small,.alias strong,.route strong,.route small{display:block;font:13px/1.5 var(--mono)}
+.alias strong{color:var(--blue);font-size:22px;font-weight:650}
+.alias:after,.route:before{content:"";position:absolute;border-color:#8fa8cd;border-style:solid;border-width:2px 0 0;top:50%}
+.alias:after{left:100%;width:24%}
+.routes{width:53%;display:grid;gap:14px}
+.route:before{right:100%;width:14.6%;height:calc(50% + 9px);border-left-width:2px;border-top-left-radius:12px}
+.route+.route:before{top:auto;bottom:50%;border-radius:0 0 0 12px;border-width:0 0 2px 2px}
+.route{gap:13px}
+.route b{font:600 14px var(--mono);background:#edf3fc;color:#3c5479;border-radius:9px;padding:12px}
+.route strong{font-size:15px;font-weight:600}
+.route em{margin-left:auto}
+.ledger{display:grid;grid-template-columns:repeat(5,1fr);border-block:1px solid #e6ebf1;padding:18px 0}
+.ledger div{font:600 20px/1.4 var(--mono);padding-left:26px}
+.ledger div+div{border-left:1px solid #e6ebf1}
+.ledger small{display:block;font:500 13px/1.9 system-ui,sans-serif}
+article p{padding:14px 26px}
+footer{justify-content:space-between;font-size:13px;gap:15px;flex-wrap:wrap;margin:17px 0 30px}
+body:not(:has(#ko:checked)) [lang=ko],body:has(#ko:checked) span:not([lang]),body:has(#any:checked) article:not(.any),body:has(#kr:checked) article:not(.kr),body:has(#jp:checked) article:not(.jp),body:has(#m15:checked) article:not(.m15),body:has(#m50:checked) article:not(.m50),body:has(#up:checked) article:not(.up),body:has(#down:checked) article:not(.down){display:none}
+@media(max-width:920px){
+main,header{padding:0 20px}.options{gap:16px;flex-wrap:wrap}.paths{padding:22px 3%;gap:10%}.alias{width:37%}.alias:after{width:14%}.route:before{width:9.7%}.ledger div{padding-left:14px;font-size:17px}label{padding:7px 12px}
+}
+@media(max-width:760px){
+.options{margin:18px 0}.paths{display:block;padding:15px}.alias,.routes{width:100%}.alias{margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 14px}.alias strong{font-size:17px}.alias:after,.route:before,header small{display:none}header div{margin-right:auto}.routes{gap:8px}.route{gap:8px;padding:9px}.route b{padding:7px}.route strong{font-size:13px}em{padding:4px 6px;font-size:12px}.outcome,article p{padding:14px}.ledger{grid-template-columns:repeat(3,1fr);gap:12px 0}.ledger div:nth-child(4){border:0}.ledger div{padding-left:10px;font-size:15px}.ledger small{font-size:12px}h2{font-size:17px}.outcome{gap:6px}h1{margin-top:20px}header{height:56px}main>p{font-size:14px}
+}
+@media(max-width:470px){
+main,header{padding:0 12px}.options{gap:10px}.options fieldset{width:100%}legend{float:left;min-width:31%;font-size:13px;padding:0}fieldset label{flex:1;font-size:13px;padding:7px 4px}.route b{padding:5px}.paths{padding:10px}.ledger{grid-template-columns:repeat(2,1fr)}.ledger div:nth-child(odd){border:0}.ledger div:nth-child(4){border-left:1px solid #e6ebf1}.route em{white-space:normal;text-align:center}.outcome em{font-size:11px}footer{gap:6px}
+}
+</style>
+<nav><header>
+<div><svg viewBox="0 0 40 36" aria-hidden="true"><path fill="currentColor" d="M1 19 8 6l7 6C22 5 31 5 39 9 32 19 22 24 13 22l-8 9 2-10Z"/><path fill="currentColor" opacity=".68" d="M18 25q9 0 17-8-3 9-13 12Z"/><circle cx="31.5" cy="11.7" r="1.65" fill="white"/></svg><strong>Remora</strong></div>
+<small><span>Routing playground</span><span lang="ko">라우팅 실험실</span></small>
+<label><input type="checkbox" id="ko"><span>한국어</span><span lang="ko">English</span></label>
+</header></nav>
+<main>
+<h1><span>Where does the request go?</span><span lang="ko">요청은 어디로 갈까요?</span></h1>
+<p><span>Try Korea only during an outage. Then allow both regions and raise the margin floor.</span><span lang="ko">장애 상태에서 한국만 허용해 보세요. 다음엔 두 지역을 허용하고 최소 마진을 높여 보세요.</span></p>
+<section class="options">
+<fieldset><legend><span>Allowed region</span><span lang="ko">허용 지역</span></legend>
+<label><input type="radio" name="region" id="any" checked><span>Both</span><span lang="ko">전체</span></label>
+<label><input type="radio" name="region" id="kr"><span>Korea</span><span lang="ko">한국</span></label>
+<label><input type="radio" name="region" id="jp"><span>Japan</span><span lang="ko">일본</span></label></fieldset>
+<fieldset><legend><span>Minimum margin</span><span lang="ko">최소 마진</span></legend>
+<label><input type="radio" name="margin" id="m15" checked>15%</label>
+<label><input type="radio" name="margin" id="m50">50%</label></fieldset>
+<fieldset><legend><span>Korea provider</span><span lang="ko">한국 공급처</span></legend>
+<label><input type="radio" name="status" id="up"><span>Healthy</span><span lang="ko">정상</span></label>
+<label><input type="radio" name="status" id="down" checked><span>Outage</span><span lang="ko">장애</span></label></fieldset>
+</section>
+<section aria-live="polite"><article class="any m15 up">
+<div class="outcome ok"><h2><span>Request served</span><span lang="ko">요청 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route ok"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Standby</span><span lang="ko">대기</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>12 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>21 µUSD</div>
+</div>
+<p><span>The lowest-cost eligible route served 8 input and 2 output tokens.</span><span lang="ko">조건을 충족하는 최저가 경로에서 입력 8개와 출력 2개 토큰을 처리했습니다.</span></p></article><article class="any m15 down">
+<div class="outcome ok"><h2><span>Failover succeeded</span><span lang="ko">장애 전환 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route bad"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>503 · Unavailable</span><span lang="ko">503 · 장애</span></em></div><div class="route ok"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>2</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>22 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>—</div>
+</div>
+<p><span>The failed provider returned no usage. Its cost and total profit are unknown.</span><span lang="ko">장애가 난 공급처에서 사용량을 보내지 않아 전체 원가와 이익은 미확정입니다.</span></p></article><article class="any m50 up">
+<div class="outcome ok"><h2><span>Request served</span><span lang="ko">요청 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route ok"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Margin too low</span><span lang="ko">마진 미달</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>12 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>21 µUSD</div>
+</div>
+<p><span>The lowest-cost eligible route served 8 input and 2 output tokens.</span><span lang="ko">조건을 충족하는 최저가 경로에서 입력 8개와 출력 2개 토큰을 처리했습니다.</span></p></article><article class="any m50 down">
+<div class="outcome bad"><h2><span>No permitted fallback</span><span lang="ko">허용된 대체 경로 없음</span></h2><em>HTTP 503</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route bad"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>503 · Unavailable</span><span lang="ko">503 · 장애</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Margin too low</span><span lang="ko">마진 미달</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>0</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>0 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>0 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>—</div>
+</div>
+<p><span>The failed provider returned no usage. Its cost and total profit are unknown.</span><span lang="ko">장애가 난 공급처에서 사용량을 보내지 않아 전체 원가와 이익은 미확정입니다.</span></p></article><article class="kr m15 up">
+<div class="outcome ok"><h2><span>Request served</span><span lang="ko">요청 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route ok"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>12 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>21 µUSD</div>
+</div>
+<p><span>The lowest-cost eligible route served 8 input and 2 output tokens.</span><span lang="ko">조건을 충족하는 최저가 경로에서 입력 8개와 출력 2개 토큰을 처리했습니다.</span></p></article><article class="kr m15 down">
+<div class="outcome bad"><h2><span>No permitted fallback</span><span lang="ko">허용된 대체 경로 없음</span></h2><em>HTTP 503</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route bad"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>503 · Unavailable</span><span lang="ko">503 · 장애</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>0</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>0 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>0 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>—</div>
+</div>
+<p><span>The failed provider returned no usage. Its cost and total profit are unknown.</span><span lang="ko">장애가 난 공급처에서 사용량을 보내지 않아 전체 원가와 이익은 미확정입니다.</span></p></article><article class="kr m50 up">
+<div class="outcome ok"><h2><span>Request served</span><span lang="ko">요청 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route ok"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>12 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>21 µUSD</div>
+</div>
+<p><span>The lowest-cost eligible route served 8 input and 2 output tokens.</span><span lang="ko">조건을 충족하는 최저가 경로에서 입력 8개와 출력 2개 토큰을 처리했습니다.</span></p></article><article class="kr m50 down">
+<div class="outcome bad"><h2><span>No permitted fallback</span><span lang="ko">허용된 대체 경로 없음</span></h2><em>HTTP 503</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route bad"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>503 · Unavailable</span><span lang="ko">503 · 장애</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>0</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>0 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>0 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>—</div>
+</div>
+<p><span>The failed provider returned no usage. Its cost and total profit are unknown.</span><span lang="ko">장애가 난 공급처에서 사용량을 보내지 않아 전체 원가와 이익은 미확정입니다.</span></p></article><article class="jp m15 up">
+<div class="outcome ok"><h2><span>Request served</span><span lang="ko">요청 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route muted"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div><div class="route ok"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>22 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>11 µUSD</div>
+</div>
+<p><span>The lowest-cost eligible route served 8 input and 2 output tokens.</span><span lang="ko">조건을 충족하는 최저가 경로에서 입력 8개와 출력 2개 토큰을 처리했습니다.</span></p></article><article class="jp m15 down">
+<div class="outcome ok"><h2><span>Request served</span><span lang="ko">요청 성공</span></h2><em>HTTP 200</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route muted"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div><div class="route ok"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>200 · Served</span><span lang="ko">200 · 응답</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>1</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>1</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>33 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>22 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>11 µUSD</div>
+</div>
+<p><span>The lowest-cost eligible route served 8 input and 2 output tokens.</span><span lang="ko">조건을 충족하는 최저가 경로에서 입력 8개와 출력 2개 토큰을 처리했습니다.</span></p></article><article class="jp m50 up">
+<div class="outcome warn"><h2><span>Blocked before dispatch</span><span lang="ko">호출 전 차단</span></h2><em>HTTP 403</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route muted"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Margin too low</span><span lang="ko">마진 미달</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>0</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>0</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>0 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>0 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>—</div>
+</div>
+<p><span>Neither provider qualifies. No request left the gateway.</span><span lang="ko">두 공급처 모두 조건을 충족하지 않아 요청을 보내지 않았습니다.</span></p></article><article class="jp m50 down">
+<div class="outcome warn"><h2><span>Blocked before dispatch</span><span lang="ko">호출 전 차단</span></h2><em>HTTP 403</em></div>
+<div class="paths"><div class="alias"><small>POST /v1/chat/completions</small><strong>chat</strong></div><div class="routes"><div class="route muted"><b>KR</b><div><strong>mock-a/chat</strong><small>$1 / $2</small></div><em><span>Region excluded</span><span lang="ko">지역 제한</span></em></div><div class="route muted"><b>JP</b><div><strong>mock-b/chat</strong><small>$2 / $3</small></div><em><span>Margin too low</span><span lang="ko">마진 미달</span></em></div></div></div>
+<div class="ledger">
+<div><small><span>Attempts</span><span lang="ko">공급처 시도</span></small>0</div>
+<div><small><span>Charges</span><span lang="ko">과금 건수</span></small>0</div>
+<div><small><span>Revenue</span><span lang="ko">매출</span></small>0 µUSD</div>
+<div><small><span>Reported cost</span><span lang="ko">보고 원가</span></small>0 µUSD</div>
+<div><small><span>Gross profit</span><span lang="ko">매출총이익</span></small>—</div>
+</div>
+<p><span>Neither provider qualifies. No request left the gateway.</span><span lang="ko">두 공급처 모두 조건을 충족하지 않아 요청을 보내지 않았습니다.</span></p></article></section>
+<footer><div><span>12 recorded mock runs · No real charges</span><span lang="ko">모의 실행 12건 · 실제 과금 없음</span></div><div><span>Input / output per 1M tokens · Sell at $3 / $4.50 · 1 µUSD = $0.000001</span><span lang="ko">100만 토큰당 입력 / 출력 · 판매가 $3 / $4.50 · 1 µUSD = $0.000001</span></div></footer>
+</main>
+</html>

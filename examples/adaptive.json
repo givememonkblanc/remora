@@ -1,0 +1,18 @@
+{
+  "tokenFile": "/example/operator.key",
+  "metricsTokenFile": "/example/reef.key",
+  "customerKeyFiles": {"manta": "/example/manta.key"},
+  "stateFile": "/example/remora.sqlite",
+  "models": [
+    {"id":"small","region":"kr","dataScope":"local","tools":true,"baseUrl":"https://small.example/v1","inputMicroUsd":0.3,"outputMicroUsd":1},
+    {"id":"large","region":"kr","tools":true,"baseUrl":"https://large.example/v1","inputMicroUsd":2,"outputMicroUsd":3},
+    {"id":"unrated","region":"kr","tools":true,"baseUrl":"https://unrated.example/v1","inputMicroUsd":0.1,"outputMicroUsd":0.2}
+  ],
+  "aliases": {"auto":["unrated","small","large"]},
+  "rules": {
+    "manta": {"requestLimit":1000,"models":{"auto":{
+      "inputNanoUsd":3000,"outputNanoUsd":4500,"strategy":"adaptive","minMarginBps":1500,
+      "arena":{"runId":"00000000-0000-4000-8000-000000000001","role":"manta","total":8,"passed":{"small":6,"large":8}}
+    }}}
+  }
+}

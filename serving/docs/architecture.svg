@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="730" viewBox="0 0 1440 730" role="img" aria-labelledby="title desc">
+<title id="title">Manta Serve 멀티 모델 게이트웨이 구성도</title>
+<desc id="desc">Fin에서 ACP로 Manta를 호출하면 Manta Serve가 인증하고 모델과 큐를 선택한다. 로컬 또는 원격 공급자 한 곳으로 요청을 보낸다. Reef는 Serve 상태를 조회하며 Serve에서 Reef로 시도 기록을 보내는 경로는 제안 단계다.</desc>
+<defs>
+<marker id="main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#087768" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#49657c" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="obs" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#a05e10" stroke-width="1.7" stroke-linejoin="round"/></marker>
+</defs><rect width="1440" height="730" fill="#f8faf9"/>
+<text x="64" y="81" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="48" font-weight="750" fill="#162e3b" text-anchor="start">Manta Serve</text>
+<text x="365" y="80" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="35" font-weight="600" fill="#162e3b" text-anchor="start">멀티 모델 게이트웨이 구성도</text>
+<path d="M64 116H1376" stroke="#cddbd7"/>
+<text x="64" y="172" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="19" font-weight="650" fill="#536c72" text-anchor="start">클라이언트</text>
+<text x="1130" y="172" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="19" font-weight="650" fill="#536c72" text-anchor="start">모델 공급자</text>
+<rect x="64" y="284" width="147" height="115" rx="14" fill="#ffffff" stroke="#c3d4d2" stroke-width="1.6"/>
+<text x="137.5" y="332" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="31" font-weight="700" fill="#162e3b" text-anchor="middle">Fin</text>
+<text x="137.5" y="367" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="16" font-weight="500" fill="#50696d" text-anchor="middle">세션 · 승인</text>
+<rect x="298" y="284" width="176" height="115" rx="14" fill="#ffffff" stroke="#c3d4d2" stroke-width="1.6"/>
+<text x="386.0" y="332" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="31" font-weight="700" fill="#162e3b" text-anchor="middle">Manta</text>
+<text x="386.0" y="367" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="16" font-weight="500" fill="#50696d" text-anchor="middle">네이티브 클라이언트</text>
+<path d="M211 342H293" fill="none" stroke="#087768" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<text x="254" y="325" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="18" font-weight="650" fill="#087768" text-anchor="middle">ACP</text>
+<path d="M474 342H593" fill="none" stroke="#087768" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<text x="533" y="318" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="16" font-weight="600" fill="#087768" text-anchor="middle">OpenAI 호환</text>
+<text x="533" y="372" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="15" font-weight="450" fill="#50696d" text-anchor="middle">HTTP · SSE</text>
+<rect x="600" y="152" width="394" height="352" rx="20" fill="#e4f3ef" stroke="#7ab5a7" stroke-width="1.6"/>
+<text x="633" y="202" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="35" font-weight="750" fill="#0a534a" text-anchor="start">Manta Serve</text>
+<rect x="636" y="227" width="322" height="55" rx="9" fill="#ffffff" stroke="#aacdc2" stroke-width="1.6"/>
+<text x="797" y="262" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="21" font-weight="600" fill="#162e3b" text-anchor="middle">API 인증 · 요청 검증</text>
+<rect x="636" y="321" width="322" height="55" rx="9" fill="#ffffff" stroke="#aacdc2" stroke-width="1.6"/>
+<text x="797" y="356" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="21" font-weight="600" fill="#162e3b" text-anchor="middle">별칭 또는 고정 모델 선택</text>
+<rect x="636" y="415" width="322" height="55" rx="9" fill="#ffffff" stroke="#aacdc2" stroke-width="1.6"/>
+<text x="797" y="450" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="21" font-weight="600" fill="#162e3b" text-anchor="middle">모델별 큐 · 실행 슬롯</text>
+<path d="M797 282V316" fill="none" stroke="#087768" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M797 376V410" fill="none" stroke="#087768" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M958 443H1035V257H1125" fill="none" stroke="#087768" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M1035 443H1125" fill="none" stroke="#087768" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<rect x="1132" y="204" width="244" height="106" rx="14" fill="#ffffff" stroke="#9bc0b6" stroke-width="1.6"/>
+<text x="1158" y="248" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="27" font-weight="680" fill="#162e3b" text-anchor="start">로컬 모델</text>
+<text x="1158" y="279" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="17" font-weight="450" fill="#50696d" text-anchor="start">llama-server · GGUF</text>
+<rect x="1132" y="390" width="244" height="106" rx="14" fill="#ffffff" stroke="#9bc0b6" stroke-width="1.6"/>
+<text x="1158" y="434" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="27" font-weight="680" fill="#162e3b" text-anchor="start">원격 공급자</text>
+<text x="1158" y="465" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="17" font-weight="450" fill="#50696d" text-anchor="start">OpenAI 호환 API</text>
+<rect x="600" y="599" width="394" height="90" rx="14" fill="#eaf0f5" stroke="#b9cbd8" stroke-width="1.6"/>
+<text x="632" y="651" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="31" font-weight="750" fill="#314f68" text-anchor="start">Reef</text>
+<text x="741" y="650" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="20" font-weight="500" fill="#415e74" text-anchor="start">실행 조회 · 평가</text>
+<path d="M682 598V510" fill="none" stroke="#49657c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<text x="664" y="546" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="17" font-weight="600" fill="#415e74" text-anchor="end">상태 조회</text>
+<text x="664" y="570" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="16" font-weight="450" fill="#415e74" text-anchor="end">GET /metrics</text>
+<path d="M911 505V592" fill="none" stroke="#a05e10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7" marker-end="url(#obs)"/>
+<text x="930" y="556" font-family="Noto Sans CJK KR, Noto Sans KR, Malgun Gothic, sans-serif" font-size="18" font-weight="600" fill="#8b5313" text-anchor="start">요청·시도 기록 (제안)</text>
+</svg>

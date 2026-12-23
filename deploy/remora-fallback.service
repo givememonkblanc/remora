@@ -1,0 +1,13 @@
+[Unit]
+Description=Remora local short-text fallback (SmolLM2)
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/manta-serve/llama-b13539/llama-server --host 127.0.0.1 --port 18342 --model %h/.local/share/manta-serve/SmolLM2-135M-Instruct-Q4_K_M.gguf --alias smol-reserve --api-key-file %h/.config/remora/reserve.key --threads 2 --ctx-size 2048 --parallel 1 --no-webui --log-disable
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

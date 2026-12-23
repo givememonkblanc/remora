@@ -1,0 +1,902 @@
+{
+  "ticksPerSecond": 100,
+  "paired": [
+    {
+      "build": "before",
+      "round": 1,
+      "report": {
+        "at": 1797836871,
+        "profile": "release",
+        "storage": "memory",
+        "writer": {
+          "commitUs": 70709,
+          "gatherUs": 0,
+          "lockUs": 0,
+          "maxBatch": 32,
+          "maxCommitUs": 11182,
+          "operations": 20204,
+          "queueUs": 28345700,
+          "sqlUs": 621407,
+          "transactions": 3000
+        },
+        "sampleWriter": {
+          "commitUs": 70672,
+          "gatherUs": 0,
+          "lockUs": 0,
+          "maxBatch": 32,
+          "maxCommitUs": 11182,
+          "operations": 20200,
+          "queueUs": 28345477,
+          "sqlUs": 621167,
+          "transactions": 2996
+        },
+        "options": {
+          "requests": 10100,
+          "rps": 10100,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 10100,
+          "successfulRps": 8646.724828498805,
+          "p95StartLagUs": 198382,
+          "p95ScheduledUs": 200700,
+          "cpuTicks": {
+            "driver": 125,
+            "provider": 90,
+            "router": 0
+          },
+          "p50Us": 2117,
+          "p95Us": 6974,
+          "p99Us": 14343
+        },
+        "routed": {
+          "succeeded": 10100,
+          "successfulRps": 1361.7386265462362,
+          "p95StartLagUs": 6101980,
+          "p95ScheduledUs": 6116230,
+          "cpuTicks": {
+            "driver": 165,
+            "provider": 117,
+            "router": 425
+          },
+          "p50Us": 17194,
+          "p95Us": 53497,
+          "p99Us": 142419
+        },
+        "operator": {
+          "succeeded": 10100,
+          "successfulRps": 3532.4710887579326,
+          "p95StartLagUs": 1794332,
+          "p95ScheduledUs": 1808838,
+          "cpuTicks": {
+            "driver": 141,
+            "provider": 102,
+            "router": 317
+          },
+          "p50Us": 6105,
+          "p95Us": 21987,
+          "p99Us": 34716
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "p95DeltaUs": 46523,
+        "matchedLoad": false,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    },
+    {
+      "build": "after",
+      "round": 1,
+      "report": {
+        "at": 1797836882,
+        "profile": "release",
+        "storage": "memory",
+        "writer": {
+          "commitUs": 61893,
+          "gatherUs": 0,
+          "lockUs": 135,
+          "maxBatch": 32,
+          "maxCommitUs": 2056,
+          "operations": 20204,
+          "queueUs": 16918719,
+          "sqlUs": 539962,
+          "transactions": 3651
+        },
+        "sampleWriter": {
+          "commitUs": 61871,
+          "gatherUs": 0,
+          "lockUs": 135,
+          "maxBatch": 32,
+          "maxCommitUs": 2056,
+          "operations": 20200,
+          "queueUs": 16918589,
+          "sqlUs": 539783,
+          "transactions": 3647
+        },
+        "options": {
+          "requests": 10100,
+          "rps": 10100,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 10100,
+          "successfulRps": 3341.8776597385963,
+          "p95StartLagUs": 1993896,
+          "p95ScheduledUs": 1997343,
+          "cpuTicks": {
+            "driver": 145,
+            "provider": 101,
+            "router": 0
+          },
+          "p50Us": 5275,
+          "p95Us": 21099,
+          "p99Us": 38789
+        },
+        "routed": {
+          "succeeded": 10100,
+          "successfulRps": 2133.5750152472824,
+          "p95StartLagUs": 3679982,
+          "p95ScheduledUs": 3685732,
+          "cpuTicks": {
+            "driver": 159,
+            "provider": 108,
+            "router": 394
+          },
+          "p50Us": 8233,
+          "p95Us": 44474,
+          "p99Us": 110607
+        },
+        "operator": {
+          "succeeded": 10100,
+          "successfulRps": 3645.911650869712,
+          "p95StartLagUs": 1736761,
+          "p95ScheduledUs": 1741957,
+          "cpuTicks": {
+            "driver": 144,
+            "provider": 100,
+            "router": 308
+          },
+          "p50Us": 5833,
+          "p95Us": 20286,
+          "p99Us": 32149
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "operatorP95DeltaUs": -813,
+        "operatorMatchedLoad": false,
+        "p95DeltaUs": 23375,
+        "matchedLoad": false,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    },
+    {
+      "build": "after",
+      "round": 2,
+      "report": {
+        "at": 1797836888,
+        "profile": "release",
+        "storage": "memory",
+        "writer": {
+          "commitUs": 69685,
+          "gatherUs": 0,
+          "lockUs": 0,
+          "maxBatch": 32,
+          "maxCommitUs": 1219,
+          "operations": 20204,
+          "queueUs": 6524272,
+          "sqlUs": 539205,
+          "transactions": 4408
+        },
+        "sampleWriter": {
+          "commitUs": 69660,
+          "gatherUs": 0,
+          "lockUs": 0,
+          "maxBatch": 32,
+          "maxCommitUs": 1219,
+          "operations": 20200,
+          "queueUs": 6524127,
+          "sqlUs": 539007,
+          "transactions": 4404
+        },
+        "options": {
+          "requests": 10100,
+          "rps": 10100,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 10100,
+          "successfulRps": 9786.753852496304,
+          "p95StartLagUs": 47202,
+          "p95ScheduledUs": 49723,
+          "cpuTicks": {
+            "driver": 133,
+            "provider": 94,
+            "router": 0
+          },
+          "p50Us": 1527,
+          "p95Us": 4395,
+          "p99Us": 8508
+        },
+        "routed": {
+          "succeeded": 10100,
+          "successfulRps": 4267.8191696267095,
+          "p95StartLagUs": 1251264,
+          "p95ScheduledUs": 1261596,
+          "cpuTicks": {
+            "driver": 162,
+            "provider": 110,
+            "router": 394
+          },
+          "p50Us": 6443,
+          "p95Us": 11169,
+          "p99Us": 18984
+        },
+        "operator": {
+          "succeeded": 10100,
+          "successfulRps": 4482.234597271552,
+          "p95StartLagUs": 1214714,
+          "p95ScheduledUs": 1219237,
+          "cpuTicks": {
+            "driver": 148,
+            "provider": 105,
+            "router": 313
+          },
+          "p50Us": 5460,
+          "p95Us": 12743,
+          "p99Us": 23104
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "operatorP95DeltaUs": 8348,
+        "operatorMatchedLoad": false,
+        "p95DeltaUs": 6774,
+        "matchedLoad": false,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    },
+    {
+      "build": "before",
+      "round": 2,
+      "report": {
+        "at": 1797836893,
+        "profile": "release",
+        "storage": "memory",
+        "writer": {
+          "commitUs": 61690,
+          "gatherUs": 0,
+          "lockUs": 11,
+          "maxBatch": 32,
+          "maxCommitUs": 1516,
+          "operations": 20204,
+          "queueUs": 7951065,
+          "sqlUs": 502711,
+          "transactions": 3975
+        },
+        "sampleWriter": {
+          "commitUs": 61649,
+          "gatherUs": 0,
+          "lockUs": 11,
+          "maxBatch": 32,
+          "maxCommitUs": 1516,
+          "operations": 20200,
+          "queueUs": 7950915,
+          "sqlUs": 502432,
+          "transactions": 3971
+        },
+        "options": {
+          "requests": 10100,
+          "rps": 10100,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 10100,
+          "successfulRps": 10091.53933415456,
+          "p95StartLagUs": 22225,
+          "p95ScheduledUs": 24659,
+          "cpuTicks": {
+            "driver": 131,
+            "provider": 88,
+            "router": 0
+          },
+          "p50Us": 2042,
+          "p95Us": 4312,
+          "p99Us": 6572
+        },
+        "routed": {
+          "succeeded": 10100,
+          "successfulRps": 3858.408163705565,
+          "p95StartLagUs": 1409866,
+          "p95ScheduledUs": 1420161,
+          "cpuTicks": {
+            "driver": 154,
+            "provider": 104,
+            "router": 388
+          },
+          "p50Us": 7023,
+          "p95Us": 13567,
+          "p99Us": 18620
+        },
+        "operator": {
+          "succeeded": 10100,
+          "successfulRps": 4848.5468447134745,
+          "p95StartLagUs": 967650,
+          "p95ScheduledUs": 978284,
+          "cpuTicks": {
+            "driver": 143,
+            "provider": 99,
+            "router": 309
+          },
+          "p50Us": 5407,
+          "p95Us": 10869,
+          "p99Us": 15198
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "p95DeltaUs": 9255,
+        "matchedLoad": false,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    },
+    {
+      "build": "before",
+      "round": 3,
+      "report": {
+        "at": 1797836898,
+        "profile": "release",
+        "storage": "memory",
+        "writer": {
+          "commitUs": 56545,
+          "gatherUs": 0,
+          "lockUs": 864,
+          "maxBatch": 32,
+          "maxCommitUs": 530,
+          "operations": 20204,
+          "queueUs": 5299993,
+          "sqlUs": 500382,
+          "transactions": 4419
+        },
+        "sampleWriter": {
+          "commitUs": 56513,
+          "gatherUs": 0,
+          "lockUs": 864,
+          "maxBatch": 32,
+          "maxCommitUs": 530,
+          "operations": 20200,
+          "queueUs": 5299889,
+          "sqlUs": 500106,
+          "transactions": 4415
+        },
+        "options": {
+          "requests": 10100,
+          "rps": 10100,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 10100,
+          "successfulRps": 10081.484104338353,
+          "p95StartLagUs": 79764,
+          "p95ScheduledUs": 82297,
+          "cpuTicks": {
+            "driver": 130,
+            "provider": 88,
+            "router": 0
+          },
+          "p50Us": 1539,
+          "p95Us": 4641,
+          "p99Us": 7962
+        },
+        "routed": {
+          "succeeded": 10100,
+          "successfulRps": 5043.599203555961,
+          "p95StartLagUs": 945210,
+          "p95ScheduledUs": 951433,
+          "cpuTicks": {
+            "driver": 155,
+            "provider": 102,
+            "router": 377
+          },
+          "p50Us": 5751,
+          "p95Us": 8611,
+          "p99Us": 10327
+        },
+        "operator": {
+          "succeeded": 10100,
+          "successfulRps": 6206.888328709638,
+          "p95StartLagUs": 592069,
+          "p95ScheduledUs": 596418,
+          "cpuTicks": {
+            "driver": 142,
+            "provider": 97,
+            "router": 297
+          },
+          "p50Us": 4450,
+          "p95Us": 7269,
+          "p99Us": 8819
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "p95DeltaUs": 3970,
+        "matchedLoad": false,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    },
+    {
+      "build": "after",
+      "round": 3,
+      "report": {
+        "at": 1797836903,
+        "profile": "release",
+        "storage": "memory",
+        "writer": {
+          "commitUs": 63782,
+          "gatherUs": 0,
+          "lockUs": 15,
+          "maxBatch": 32,
+          "maxCommitUs": 1152,
+          "operations": 20204,
+          "queueUs": 6293766,
+          "sqlUs": 514578,
+          "transactions": 4411
+        },
+        "sampleWriter": {
+          "commitUs": 63752,
+          "gatherUs": 0,
+          "lockUs": 15,
+          "maxBatch": 32,
+          "maxCommitUs": 1152,
+          "operations": 20200,
+          "queueUs": 6293592,
+          "sqlUs": 514361,
+          "transactions": 4407
+        },
+        "options": {
+          "requests": 10100,
+          "rps": 10100,
+          "concurrency": 32
+        },
+        "direct": {
+          "succeeded": 10100,
+          "successfulRps": 10085.40734343153,
+          "p95StartLagUs": 1979,
+          "p95ScheduledUs": 4016,
+          "cpuTicks": {
+            "driver": 141,
+            "provider": 91,
+            "router": 0
+          },
+          "p50Us": 995,
+          "p95Us": 2308,
+          "p99Us": 3262
+        },
+        "routed": {
+          "succeeded": 10100,
+          "successfulRps": 4396.656455076544,
+          "p95StartLagUs": 1185404,
+          "p95ScheduledUs": 1196574,
+          "cpuTicks": {
+            "driver": 156,
+            "provider": 104,
+            "router": 386
+          },
+          "p50Us": 6173,
+          "p95Us": 12179,
+          "p99Us": 15688
+        },
+        "operator": {
+          "succeeded": 10100,
+          "successfulRps": 6175.091304808324,
+          "p95StartLagUs": 606123,
+          "p95ScheduledUs": 611747,
+          "cpuTicks": {
+            "driver": 143,
+            "provider": 94,
+            "router": 292
+          },
+          "p50Us": 4417,
+          "p95Us": 7319,
+          "p99Us": 9545
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "operatorP95DeltaUs": 5011,
+        "operatorMatchedLoad": false,
+        "p95DeltaUs": 9871,
+        "matchedLoad": false,
+        "savingsPct": 45.45454545454545,
+        "marginPct": 63.63636363636363,
+        "failoverOk": true,
+        "regionBlocked": true,
+        "duplicateBlocked": true
+      }
+    }
+  ],
+  "verify": {
+    "passed": false,
+    "runs": [
+      {
+        "at": 1797836926,
+        "direct": {
+          "cpuTicks": {
+            "driver": 381,
+            "provider": 263,
+            "router": 0
+          },
+          "p50Us": 1991,
+          "p95ScheduledUs": 73255,
+          "p95StartLagUs": 70757,
+          "p95Us": 4616,
+          "p99Us": 6855,
+          "succeeded": 30300,
+          "successfulRps": 10094.690815137172
+        },
+        "duplicateBlocked": true,
+        "failoverOk": true,
+        "marginPct": 63.63636363636363,
+        "matchedLoad": false,
+        "operator": {
+          "cpuTicks": {
+            "driver": 432,
+            "provider": 306,
+            "router": 949
+          },
+          "p50Us": 6859,
+          "p95ScheduledUs": 4555241,
+          "p95StartLagUs": 4547662,
+          "p95Us": 14315,
+          "p99Us": 21451,
+          "succeeded": 30300,
+          "successfulRps": 3828.798603399233
+        },
+        "operatorMatchedLoad": false,
+        "operatorP95DeltaUs": 9699,
+        "options": {
+          "concurrency": 32,
+          "requests": 30300,
+          "rps": 10100
+        },
+        "p95DeltaUs": 21746,
+        "profile": "release",
+        "regionBlocked": true,
+        "routed": {
+          "cpuTicks": {
+            "driver": 479,
+            "provider": 331,
+            "router": 1224
+          },
+          "p50Us": 9909,
+          "p95ScheduledUs": 8505034,
+          "p95StartLagUs": 8499017,
+          "p95Us": 26362,
+          "p99Us": 38560,
+          "succeeded": 30300,
+          "successfulRps": 2554.304312849579
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "sampleWriter": {
+          "commitUs": 259296,
+          "gatherUs": 0,
+          "lockUs": 6,
+          "maxBatch": 32,
+          "maxCommitUs": 3987,
+          "operations": 60600,
+          "queueUs": 38950794,
+          "sqlUs": 1743069,
+          "transactions": 10499
+        },
+        "savingsPct": 45.45454545454545,
+        "storage": "memory",
+        "writer": {
+          "commitUs": 259334,
+          "gatherUs": 0,
+          "lockUs": 6,
+          "maxBatch": 32,
+          "maxCommitUs": 3987,
+          "operations": 60604,
+          "queueUs": 38950992,
+          "sqlUs": 1743319,
+          "transactions": 10503
+        }
+      },
+      {
+        "at": 1797836946,
+        "direct": {
+          "cpuTicks": {
+            "driver": 412,
+            "provider": 276,
+            "router": 0
+          },
+          "p50Us": 983,
+          "p95ScheduledUs": 4280,
+          "p95StartLagUs": 2042,
+          "p95Us": 2379,
+          "p99Us": 3577,
+          "succeeded": 30300,
+          "successfulRps": 10092.753107214929
+        },
+        "duplicateBlocked": true,
+        "failoverOk": true,
+        "marginPct": 63.63636363636363,
+        "matchedLoad": false,
+        "operator": {
+          "cpuTicks": {
+            "driver": 452,
+            "provider": 308,
+            "router": 931
+          },
+          "p50Us": 5306,
+          "p95ScheduledUs": 3413108,
+          "p95StartLagUs": 3408749,
+          "p95Us": 12238,
+          "p99Us": 20259,
+          "succeeded": 30300,
+          "successfulRps": 4647.8016043137695
+        },
+        "operatorMatchedLoad": false,
+        "operatorP95DeltaUs": 9859,
+        "options": {
+          "concurrency": 32,
+          "requests": 30300,
+          "rps": 10100
+        },
+        "p95DeltaUs": 18933,
+        "profile": "release",
+        "regionBlocked": true,
+        "routed": {
+          "cpuTicks": {
+            "driver": 485,
+            "provider": 329,
+            "router": 1210
+          },
+          "p50Us": 8291,
+          "p95ScheduledUs": 6882149,
+          "p95StartLagUs": 6874027,
+          "p95Us": 21312,
+          "p99Us": 38088,
+          "succeeded": 30300,
+          "successfulRps": 2979.48501991902
+        },
+        "sampleOrder": [
+          "routed",
+          "operator",
+          "direct"
+        ],
+        "sampleWriter": {
+          "commitUs": 232019,
+          "gatherUs": 0,
+          "lockUs": 42,
+          "maxBatch": 32,
+          "maxCommitUs": 2063,
+          "operations": 60600,
+          "queueUs": 33091500,
+          "sqlUs": 1689394,
+          "transactions": 10369
+        },
+        "savingsPct": 45.45454545454545,
+        "storage": "memory",
+        "writer": {
+          "commitUs": 232095,
+          "gatherUs": 0,
+          "lockUs": 42,
+          "maxBatch": 32,
+          "maxCommitUs": 2063,
+          "operations": 60604,
+          "queueUs": 33091613,
+          "sqlUs": 1689613,
+          "transactions": 10373
+        }
+      },
+      {
+        "at": 1797836962,
+        "direct": {
+          "cpuTicks": {
+            "driver": 394,
+            "provider": 261,
+            "router": 0
+          },
+          "p50Us": 1488,
+          "p95ScheduledUs": 60334,
+          "p95StartLagUs": 57636,
+          "p95Us": 3968,
+          "p99Us": 5789,
+          "succeeded": 30300,
+          "successfulRps": 10093.244332508315
+        },
+        "duplicateBlocked": true,
+        "failoverOk": true,
+        "marginPct": 63.63636363636363,
+        "matchedLoad": false,
+        "operator": {
+          "cpuTicks": {
+            "driver": 447,
+            "provider": 301,
+            "router": 924
+          },
+          "p50Us": 4887,
+          "p95ScheduledUs": 2425908,
+          "p95StartLagUs": 2420433,
+          "p95Us": 8988,
+          "p99Us": 11800,
+          "succeeded": 30300,
+          "successfulRps": 5477.247672964753
+        },
+        "operatorMatchedLoad": false,
+        "operatorP95DeltaUs": 5020,
+        "options": {
+          "concurrency": 32,
+          "requests": 30300,
+          "rps": 10100
+        },
+        "p95DeltaUs": 7088,
+        "profile": "release",
+        "regionBlocked": true,
+        "routed": {
+          "cpuTicks": {
+            "driver": 477,
+            "provider": 314,
+            "router": 1181
+          },
+          "p50Us": 6353,
+          "p95ScheduledUs": 3742917,
+          "p95StartLagUs": 3737391,
+          "p95Us": 11056,
+          "p99Us": 15260,
+          "succeeded": 30300,
+          "successfulRps": 4394.666549249685
+        },
+        "sampleOrder": [
+          "direct",
+          "operator",
+          "routed"
+        ],
+        "sampleWriter": {
+          "commitUs": 236782,
+          "gatherUs": 0,
+          "lockUs": 34,
+          "maxBatch": 32,
+          "maxCommitUs": 2401,
+          "operations": 60600,
+          "queueUs": 19250820,
+          "sqlUs": 1593767,
+          "transactions": 11762
+        },
+        "savingsPct": 45.45454545454545,
+        "storage": "memory",
+        "writer": {
+          "commitUs": 236804,
+          "gatherUs": 0,
+          "lockUs": 34,
+          "maxBatch": 32,
+          "maxCommitUs": 2401,
+          "operations": 60604,
+          "queueUs": 19250934,
+          "sqlUs": 1593934,
+          "transactions": 11766
+        }
+      }
+    ]
+  },
+  "lookup": [
+    {
+      "catalogSize": 3,
+      "aliasTargets": 2,
+      "iterations": 200000,
+      "round": 1,
+      "beforeNs": 90,
+      "afterNs": 59
+    },
+    {
+      "catalogSize": 3,
+      "aliasTargets": 2,
+      "iterations": 200000,
+      "round": 2,
+      "beforeNs": 74,
+      "afterNs": 55
+    },
+    {
+      "catalogSize": 3,
+      "aliasTargets": 2,
+      "iterations": 200000,
+      "round": 3,
+      "beforeNs": 73,
+      "afterNs": 53
+    },
+    {
+      "catalogSize": 3,
+      "aliasTargets": 2,
+      "iterations": 200000,
+      "round": 4,
+      "beforeNs": 74,
+      "afterNs": 55
+    },
+    {
+      "catalogSize": 3,
+      "aliasTargets": 2,
+      "iterations": 200000,
+      "round": 5,
+      "beforeNs": 74,
+      "afterNs": 52
+    },
+    {
+      "catalogSize": 1000,
+      "aliasTargets": 32,
+      "iterations": 2000,
+      "round": 1,
+      "beforeNs": 83790,
+      "afterNs": 157
+    },
+    {
+      "catalogSize": 1000,
+      "aliasTargets": 32,
+      "iterations": 2000,
+      "round": 2,
+      "beforeNs": 83343,
+      "afterNs": 94
+    },
+    {
+      "catalogSize": 1000,
+      "aliasTargets": 32,
+      "iterations": 2000,
+      "round": 3,
+      "beforeNs": 83023,
+      "afterNs": 82
+    },
+    {
+      "catalogSize": 1000,
+      "aliasTargets": 32,
+      "iterations": 2000,
+      "round": 4,
+      "beforeNs": 83251,
+      "afterNs": 98
+    },
+    {
+      "catalogSize": 1000,
+      "aliasTargets": 32,
+      "iterations": 2000,
+      "round": 5,
+      "beforeNs": 82430,
+      "afterNs": 82
+    }
+  ]
+}

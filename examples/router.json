@@ -1,0 +1,18 @@
+{
+  "tokenFile": "/example/operator.key",
+  "metricsTokenFile": "/example/reef.key",
+  "customerKeyFiles": {"fin": "/example/fin.key"},
+  "stateFile": "/example/remora.sqlite",
+  "models": [
+    {"id":"kr-a","region":"kr","runtime":"vllm","dataScope":"local","tools":true,"baseUrl":"https://kr-a.example/v1","inputMicroUsd":1,"outputMicroUsd":2},
+    {"id":"kr-b","region":"kr","runtime":"ollama","dataScope":"local","tools":false,"baseUrl":"https://kr-b.example/v1","inputMicroUsd":2,"outputMicroUsd":3},
+    {"id":"jp-a","region":"jp","tools":true,"baseUrl":"https://jp-a.example/v1","inputMicroUsd":0.8,"outputMicroUsd":1.5},
+    {"id":"kr-c","region":"kr","tools":true,"baseUrl":"https://kr-c.example/v1","inputMicroUsd":3,"outputMicroUsd":5}
+  ],
+  "aliases": {"chat":["kr-b","kr-c","jp-a","kr-a"]},
+  "rules": {
+    "fin": {"requestLimit":1000,"models":{"chat":{
+      "inputNanoUsd":3000,"outputNanoUsd":4500,"strategy":"cost","minMarginBps":1500
+    }}}
+  }
+}

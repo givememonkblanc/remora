@@ -1,0 +1,7 @@
+[
+  {"customer":"fin","request":{"model":"chat"},"inputTokens":800,"outputTokens":200,"expect":["jp-a","kr-a"]},
+  {"customer":"fin","region":"kr","request":{"model":"chat"},"inputTokens":800,"outputTokens":200,"expect":["kr-a","kr-b"]},
+  {"customer":"fin","localOnly":true,"request":{"model":"chat","stream":true,"tools":[{"type":"function","function":{"name":"remora_ping"}}]},"inputTokens":800,"outputTokens":200,"expect":["kr-a"]},
+  {"customer":"fin","region":"us","request":{"model":"chat"},"inputTokens":800,"outputTokens":200,"expect":"region_not_allowed"},
+  {"customer":"fin","request":{"model":"kr-b"},"inputTokens":800,"outputTokens":200,"expect":"model_not_allowed"}
+]
