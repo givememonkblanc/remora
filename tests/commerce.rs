@@ -1934,3 +1934,271 @@ async fn login_ticket_is_single_use_and_zero_model_onboarding_updates_live_gate(
     server.abort();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn anthropic_messages_endpoint_routes_claude_code_and_upstream_anthropic() {
+    use axum::{
+        Router, extract::Request as AxumRequest, response::Response as AxumResponse, routing::post,
+    };
+
+    // Mock upstream supporting BOTH OpenAI /v1/chat/completions and Anthropic /v1/messages.
+    let seen = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+    let seen_oai = seen.clone();
+    let seen_ant = seen.clone();
+    let upstream = Router::new()
+        .route(
+            "/v1/chat/completions",
+            post(move |req: AxumRequest| {
+                let seen = seen_oai.clone();
+                async move {
+                    let bytes = axum::body::to_bytes(req.into_body(), 1024 * 1024)
+                        .await
+                        .unwrap();
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    seen.lock()
+                        .unwrap()
+                        .push(("openai".into(), body["model"].as_str().unwrap().into()));
+                    if body["stream"] == true {
+                        let sse = concat!(
+                            "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hello \"}}]}\n\n",
+                            "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Claude\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":4}}\n\n",
+                            "data: [DONE]\n\n"
+                        );
+                        AxumResponse::builder()
+                            .status(200)
+                            .header("content-type", "text/event-stream")
+                            .body(axum::body::Body::from(sse))
+                            .unwrap()
+                    } else {
+                        let resp = json!({
+                            "id": "chatcmpl-2",
+                            "object": "chat.completion",
+                            "model": body["model"],
+                            "choices": [{
+                                "index": 0,
+                                "message": {
+                                    "role": "assistant",
+                                    "content": null,
+                                    "tool_calls": [{
+                                        "id": "call_read_1",
+                                        "type": "function",
+                                        "function": {"name": "read_file", "arguments": "{\"path\":\"src/lib.rs\"}"}
+                                    }]
+                                },
+                                "finish_reason": "tool_calls"
+                            }],
+                            "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}
+                        });
+                        AxumResponse::builder()
+                            .status(200)
+                            .header("content-type", "application/json")
+                            .body(axum::body::Body::from(resp.to_string()))
+                            .unwrap()
+                    }
+                }
+            }),
+        )
+        .route(
+            "/v1/messages",
+            post(move |req: AxumRequest| {
+                let seen = seen_ant.clone();
+                async move {
+                    assert_eq!(req.headers()["anthropic-version"], "2023-06-01");
+                    assert_eq!(req.headers()["x-api-key"], "sk-ant-mock-upstream-key");
+                    let bytes = axum::body::to_bytes(req.into_body(), 1024 * 1024)
+                        .await
+                        .unwrap();
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    seen.lock()
+                        .unwrap()
+                        .push(("anthropic".into(), body["model"].as_str().unwrap().into()));
+                    let resp = json!({
+                        "id": "msg_upstream_1",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": body["model"],
+                        "content": [{"type": "text", "text": "From native Anthropic upstream"}],
+                        "stop_reason": "end_turn",
+                        "usage": {"input_tokens": 15, "output_tokens": 6}
+                    });
+                    AxumResponse::builder()
+                        .status(200)
+                        .header("content-type", "application/json")
+                        .body(axum::body::Body::from(resp.to_string()))
+                        .unwrap()
+                }
+            }),
+        );
+    let up_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up_url = format!("http://{}/v1", up_listener.local_addr().unwrap());
+    let up_task = tokio::spawn(axum::serve(up_listener, upstream).into_future());
+
+    let dir = std::env::temp_dir().join(format!("remora-anthropic-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let op_key = format!("op_{}", uuid::Uuid::new_v4().simple());
+    let manta_key = format!("mt_{}", uuid::Uuid::new_v4().simple());
+    let op_path = dir.join("operator.key");
+    let manta_path = dir.join("manta.key");
+    let ant_path = dir.join("anthropic.key");
+    let state_path = dir.join("ledger.sqlite");
+    let cfg_path = dir.join("router.json");
+    std::fs::write(&op_path, format!("{op_key}\n")).unwrap();
+    std::fs::write(&manta_path, format!("{manta_key}\n")).unwrap();
+    std::fs::write(&ant_path, "sk-ant-mock-upstream-key\n").unwrap();
+    std::fs::write(
+        &cfg_path,
+        serde_json::to_string_pretty(&json!({
+            "port": 0,
+            "tokenFile": op_path,
+            "stateFile": state_path,
+            "customerKeyFiles": {"manta": manta_path},
+            "models": [
+                {
+                    "id": "fast-oai",
+                    "provider": "openai",
+                    "region": "us",
+                    "baseUrl": up_url,
+                    "inputMicroUsd": 0.25,
+                    "outputMicroUsd": 1.5,
+                    "tools": true,
+                    "streaming": true
+                },
+                {
+                    "id": "claude-native",
+                    "provider": "anthropic",
+                    "runtime": "anthropic",
+                    "region": "us",
+                    "baseUrl": up_url,
+                    "keyFile": ant_path,
+                    "inputMicroUsd": 3.0,
+                    "outputMicroUsd": 15.0,
+                    "tools": true,
+                    "streaming": true
+                }
+            ],
+            "aliases": {
+                "remora-gate": ["fast-oai"]
+            },
+            "rules": {
+                "manta": {
+                    "requestLimit": 100,
+                    "models": {
+                        "remora-gate": {
+                            "strategy": "priority",
+                            "inputNanoUsd": 15000,
+                            "outputNanoUsd": 60000,
+                            "minMarginBps": 0,
+                            "compactTools": true
+                        },
+                        "claude-native": {
+                            "strategy": "priority",
+                            "inputNanoUsd": 15000,
+                            "outputNanoUsd": 60000,
+                            "minMarginBps": 0
+                        }
+                    }
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let cfg = Config::read(&cfg_path, false).unwrap();
+    let (listener, router) = remora::bind(cfg, None, Arc::new(|_| {})).await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(axum::serve(listener, router).into_future());
+    let http = client().unwrap();
+
+    // 1. Claude Code style POST /v1/messages with x-api-key and claude-* model auto-maps to remora-gate (non-streaming tool_use).
+    let res: Value = http
+        .post(format!("{url}/v1/messages"))
+        .header("x-api-key", &manta_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(&json!({
+            "model": "claude-sonnet-4-6",
+            "max_tokens": 128,
+            "system": "Be brief.",
+            "messages": [{"role": "user", "content": "Read src/lib.rs"}],
+            "tools": [{
+                "name": "read_file",
+                "description": "Read a workspace file",
+                "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Verbose path description"}}, "required": ["path"]}
+            }]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res["type"], "message");
+    assert_eq!(res["model"], "claude-sonnet-4-6");
+    assert_eq!(res["stop_reason"], "tool_use");
+    assert_eq!(res["content"][0]["type"], "tool_use");
+    assert_eq!(res["content"][0]["name"], "read_file");
+    assert_eq!(res["content"][0]["input"]["path"], "src/lib.rs");
+    assert_eq!(res["usage"]["input_tokens"], 20);
+
+    // 2. Claude Code streaming SSE via POST /v1/messages -> OpenAI upstream -> Anthropic SSE.
+    let sse_text = http
+        .post(format!("{url}/v1/messages"))
+        .header("x-api-key", &manta_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(&json!({
+            "model": "claude-sonnet-4-6",
+            "max_tokens": 64,
+            "stream": true,
+            "messages": [{"role": "user", "content": "Hi"}]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(sse_text.contains("event: message_start"));
+    assert!(sse_text.contains("Hello "));
+    assert!(sse_text.contains("Claude"));
+    assert!(sse_text.contains("event: message_stop"));
+
+    // 3. OpenAI caller -> Remora -> native Anthropic /v1/messages upstream!
+    let oai_res: Value = http
+        .post(format!("{url}/v1/chat/completions"))
+        .bearer_auth(&manta_key)
+        .json(&json!({
+            "model": "claude-native",
+            "messages": [{"role": "user", "content": "Ping"}]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        oai_res["choices"][0]["message"]["content"],
+        "From native Anthropic upstream"
+    );
+    assert_eq!(oai_res["usage"]["prompt_tokens"], 15);
+    assert_eq!(oai_res["usage"]["completion_tokens"], 6);
+
+    // 4. Verify all 3 calls were metered in the SQLite ledger.
+    let ledger: Value = http
+        .get(format!("{url}/admin/ledger"))
+        .bearer_auth(&op_key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(ledger["customers"][0]["requests"], 3);
+    assert_eq!(ledger["customers"][0]["charged"], 3);
+    assert_eq!(ledger["recent"].as_array().unwrap().len(), 3);
+    assert_eq!(seen.lock().unwrap().len(), 3);
+
+    server.abort();
+    up_task.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}

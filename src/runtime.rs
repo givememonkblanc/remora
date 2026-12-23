@@ -23,7 +23,14 @@ pub fn needs_tools(body: &Value) -> bool {
 }
 
 pub fn authorize(request: RequestBuilder, m: &Model) -> RequestBuilder {
-    if m.key.is_empty() {
+    if m.is_anthropic_api() {
+        let req = request.header("anthropic-version", crate::anthropic::ANTHROPIC_VERSION);
+        if m.key.is_empty() {
+            req
+        } else {
+            req.header("x-api-key", &m.key)
+        }
+    } else if m.key.is_empty() {
         request
     } else {
         request.bearer_auth(&m.key)

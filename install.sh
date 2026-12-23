@@ -58,4 +58,4 @@ case ":${PATH}:" in
   *":${INSTALL_DIR}:"*) ;;
   *) echo "Add to PATH: export PATH=\"${INSTALL_DIR}:\$PATH\"" ;;
 esac
-echo "Next: pair with Manta CLI or run 'remora --help'"
+echo "Next: run 'remora start' to open the 1-click setup link for Claude Code, OpenCode, Aider, Cline, or Manta"

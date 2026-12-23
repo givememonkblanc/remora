@@ -1,5 +1,6 @@
 pub mod adaptive;
 mod admin;
+mod anthropic;
 pub mod bench;
 pub mod config;
 mod console;
@@ -149,10 +150,15 @@ impl App {
         pool: Arc<Pool>,
         running: Option<Arc<AtomicBool>>,
     ) -> Arc<Route> {
+        let endpoint = if model.is_anthropic_api() {
+            format!("{}/messages", model.base_url)
+        } else {
+            format!("{}/chat/completions", model.base_url)
+        };
         // Only route constants belong in the template. Never reuse request bodies or traces.
         let upstream = runtime::authorize(
             client
-                .post(format!("{}/chat/completions", model.base_url))
+                .post(endpoint)
                 .timeout(std::time::Duration::from_millis(model.timeout_ms)),
             &model,
         );
@@ -343,6 +349,32 @@ pub async fn serve(config: Config, engines: Option<Engines>) -> Result<()> {
     Ok(())
 }
 
+pub async fn serve_quickstart(config: Config) -> Result<()> {
+    let listener = TcpListener::bind(("127.0.0.1", config.port)).await?;
+    let addr = listener.local_addr()?;
+    let app = Arc::new(build(
+        config,
+        None,
+        Arc::new(|v| println!("{v}")),
+        addr.port(),
+    )?);
+    let (ticket, expires) = app.console.issue_ticket();
+    let router = Router::new().fallback(handle).with_state(app);
+    println!("Remora http://{addr}");
+    println!("  Setup / Console (1-time link, {expires}s): http://{addr}/console/t/{ticket}");
+    println!();
+    println!("  Claude Code:");
+    println!("    export ANTHROPIC_BASE_URL=\"http://{addr}\"");
+    println!("    export ANTHROPIC_API_KEY=\"$(cat ~/.config/remora/manta.key)\"");
+    println!();
+    println!("  OpenCode / Aider / Cline / OpenAI SDK:");
+    println!("    export OPENAI_BASE_URL=\"http://{addr}/v1\"");
+    println!("    export OPENAI_API_KEY=\"$(cat ~/.config/remora/manta.key)\"");
+    println!();
+    tokio::select! {res=axum::serve(listener,router).into_future()=>res?,_=shutdown()=>{}}
+    Ok(())
+}
+
 fn response(status: u16, body: Body, kind: &str, trace: Option<Uuid>) -> Response {
     let mut builder = Response::builder()
         .status(status)
@@ -403,10 +435,24 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         let service = if app.serving { "manta-serve" } else { "remora" };
         return Json(json!({"status":"ok", "service":service})).into_response();
     }
-    let auth = headers
-        .get("authorization")
-        .map(|v| v.as_bytes())
-        .unwrap_or_default();
+    let auth_header_count = headers.get_all("authorization").iter().count();
+    let x_api_key_count = headers.get_all("x-api-key").iter().count();
+    let x_api_bearer = if auth_header_count == 0 && x_api_key_count == 1 && path == "/v1/messages" {
+        headers
+            .get("x-api-key")
+            .and_then(|v| v.to_str().ok())
+            .map(|k| format!("Bearer {k}"))
+    } else {
+        None
+    };
+    let auth: &[u8] = if let Some(ref b) = x_api_bearer {
+        b.as_bytes()
+    } else {
+        headers
+            .get("authorization")
+            .map(|v| v.as_bytes())
+            .unwrap_or_default()
+    };
     let admin = bool::from(auth.ct_eq(app.auth.as_bytes()));
     let customer = app
         .customers
@@ -417,10 +463,13 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         .metrics_auth
         .as_ref()
         .is_some_and(|key| bool::from(auth.ct_eq(key.as_bytes())));
-    if (!admin && !monitor && customer.is_none())
-        || headers.get_all("authorization").iter().count() != 1
-    {
-        return error(401, "unauthorized", None, false);
+    let valid_auth_count = auth_header_count == 1 || x_api_bearer.is_some();
+    if (!admin && !monitor && customer.is_none()) || !valid_auth_count {
+        return if path == "/v1/messages" {
+            anthropic::error_response(401, "unauthorized", None)
+        } else {
+            error(401, "unauthorized", None, false)
+        };
     }
     if monitor && !(get && path == "/metrics") {
         return error(403, "metrics_only", None, false);
@@ -518,13 +567,21 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
             None,
         );
     }
-    if req.method() != "POST" || path != "/v1/chat/completions" {
+    let is_anthropic_in = req.method() == "POST" && path == "/v1/messages";
+    if !is_anthropic_in && (req.method() != "POST" || path != "/v1/chat/completions") {
         return error(404, "unknown_route", None, false);
     }
+    let fail = |status: u16, code: &str, trace: Option<Uuid>, retry: bool| {
+        if is_anthropic_in {
+            anthropic::error_response(status, code, trace)
+        } else {
+            error(status, code, trace, retry)
+        }
+    };
     let trace = match headers.get("x-trace-id") {
         Some(raw) => match Uuid::try_parse_ascii(raw.as_bytes()) {
             Ok(id) if raw.as_bytes().len() == 36 => id,
-            _ => return error(400, "invalid_trace", None, false),
+            _ => return fail(400, "invalid_trace", None, false),
         },
         None => Uuid::new_v4(),
     };
@@ -532,12 +589,12 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
     if customer.is_some() {
         for name in ["idempotency-key", "x-trace-id"] {
             if headers.get_all(name).iter().count() > 1 {
-                return error(400, "duplicate_header", None, false);
+                return fail(400, "duplicate_header", None, false);
             }
         }
         if let Some(value) = headers.get("idempotency-key") {
             let Ok(uuid) = Uuid::try_parse_ascii(value.as_bytes()) else {
-                return error(400, "invalid_idempotency_key", None, false);
+                return fail(400, "invalid_idempotency_key", None, false);
             };
             key = uuid;
         }
@@ -554,24 +611,53 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         .get("x-remora-fixed-model")
         .is_some_and(|v| v == "true");
     let Ok(bytes) = to_bytes(req.into_body(), 16 * 1024 * 1024).await else {
-        return error(413, "body_too_large", Some(trace), false);
+        return fail(413, "body_too_large", Some(trace), false);
     };
-    let Ok(mut body) = serde_json::from_slice::<Value>(&bytes) else {
-        return error(400, "invalid_request", Some(trace), false);
+    let Ok(raw_body) = serde_json::from_slice::<Value>(&bytes) else {
+        return fail(400, "invalid_request", Some(trace), false);
+    };
+    let requested_anthropic_model = if is_anthropic_in {
+        raw_body["model"].as_str().map(str::to_owned)
+    } else {
+        None
+    };
+    let mut body = if is_anthropic_in {
+        match anthropic::anthropic_to_openai_request(&raw_body) {
+            Ok(mapped) => mapped,
+            Err((status, code)) => return fail(status, code, Some(trace), false),
+        }
+    } else {
+        raw_body
     };
     if body["messages"].as_array().is_none_or(Vec::is_empty)
         || body.get("stream").is_some_and(|v| !v.is_boolean())
         || !body["model"].is_string()
     {
-        return error(400, "invalid_request", Some(trace), false);
+        return fail(400, "invalid_request", Some(trace), false);
+    }
+    if is_anthropic_in {
+        let model_id = body["model"].as_str().unwrap();
+        let has_exact = if let Some(acc) = account {
+            acc.models.contains_key(model_id)
+        } else {
+            !app.candidates(model_id).is_empty()
+        };
+        let has_gate = if let Some(acc) = account {
+            acc.models.contains_key("remora-gate")
+        } else {
+            catalog.aliases.contains_key("remora-gate")
+        };
+        if !has_exact && has_gate && model_id.starts_with("claude-") {
+            body["model"] = json!("remora-gate");
+        }
     }
     let id = body["model"].as_str().unwrap();
     if fixed && catalog.aliases.contains_key(id) {
-        return error(400, "fixed_model_required", Some(trace), false);
+        return fail(400, "fixed_model_required", Some(trace), false);
     }
     let sale = if let Some(customer) = customer {
         let Some((model, offer)) = account.and_then(|a| a.models.get_key_value(id)) else {
-            return error(403, "model_not_allowed", Some(trace), false);
+            return fail(403, "model_not_allowed", Some(trace), false);
         };
         Some((customer, model, offer))
     } else {
@@ -580,10 +666,10 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
     let offer = sale.map(|(_, _, offer)| offer);
     let mut plan = match rules::plan(&app, &mut body, region.as_deref(), local_only, offer, None) {
         Ok(plan) => plan,
-        Err((status, code)) => return error(status, code, Some(trace), false),
+        Err((status, code)) => return fail(status, code, Some(trace), false),
     };
     if let Some(seconds) = plan.retry_after {
-        let mut res = error(429, "provider_cooldown", Some(trace), true);
+        let mut res = fail(429, "provider_cooldown", Some(trace), true);
         res.headers_mut().insert("retry-after", seconds.into());
         return res;
     }
@@ -591,7 +677,7 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         let hold = if app.store.prepaid {
             match store::wallet::quote(offer.sale(), &mut body) {
                 Ok(amount) => Some(amount),
-                Err((status, code)) => return error(status, code, Some(trace), false),
+                Err((status, code)) => return fail(status, code, Some(trace), false),
             }
         } else {
             None
@@ -601,7 +687,7 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
                 .get("stream_options")
                 .is_some_and(|v| !v.is_object() && !v.is_null())
             {
-                return error(400, "invalid_stream_options", Some(trace), false);
+                return fail(400, "invalid_stream_options", Some(trace), false);
             }
             body["stream_options"]["include_usage"] = json!(true);
         }
@@ -619,7 +705,7 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
             .await
         {
             Ok(charge) => Some(charge),
-            Err((status, code)) => return error(status, code, Some(trace), false),
+            Err((status, code)) => return fail(status, code, Some(trace), false),
         }
     } else {
         None
@@ -632,6 +718,45 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         }
     }
     let mut res = proxy::dispatch(&app, plan, body, trace, request_id, charge).await;
+    if is_anthropic_in {
+        let req_model = requested_anthropic_model.unwrap_or_else(|| "remora-gate".into());
+        if !res.status().is_success() {
+            let status = res.status().as_u16();
+            let raw = to_bytes(res.into_body(), 256 * 1024)
+                .await
+                .unwrap_or_default();
+            let code = serde_json::from_slice::<Value>(&raw)
+                .ok()
+                .and_then(|v| v["error"]["code"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| "api_error".into());
+            res = anthropic::error_response(status, &code, Some(trace));
+        } else {
+            let is_sse = res
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|ct| ct.starts_with("text/event-stream"));
+            if is_sse {
+                let converted = anthropic::openai_sse_to_anthropic_sse(res.into_body(), req_model);
+                res = response(200, converted, "text/event-stream", Some(trace));
+            } else {
+                let raw = to_bytes(res.into_body(), 16 * 1024 * 1024)
+                    .await
+                    .unwrap_or_default();
+                if let Ok(val) = serde_json::from_slice::<Value>(&raw) {
+                    let converted = anthropic::openai_json_to_anthropic(&val, &req_model);
+                    res = response(
+                        200,
+                        Body::from(converted.to_string()),
+                        "application/json",
+                        Some(trace),
+                    );
+                } else {
+                    res = anthropic::error_response(502, "invalid_response", Some(trace));
+                }
+            }
+        }
+    }
     if customer.is_some() {
         res.headers_mut().insert(
             "x-remora-rule-version",

@@ -143,6 +143,12 @@ impl Model {
             self.runtime.as_deref().unwrap_or("openai")
         }
     }
+    pub fn is_anthropic_api(&self) -> bool {
+        self.runtime
+            .as_deref()
+            .is_some_and(|r| r.eq_ignore_ascii_case("anthropic"))
+            || self.base_url.contains("api.anthropic.com")
+    }
     pub fn worker(&self) -> bool {
         matches!(self.engine(), "vllm" | "ollama")
     }
@@ -264,7 +270,7 @@ impl Config {
             ensure!(
                 matches!(
                     m.runtime.as_deref(),
-                    None | Some("vllm" | "ollama" | "openai" | "manta-serve")
+                    None | Some("vllm" | "ollama" | "openai" | "anthropic" | "manta-serve")
                 ) && (!m.warm_only.unwrap_or(false) || m.engine() == "ollama"),
                 "runtime"
             );

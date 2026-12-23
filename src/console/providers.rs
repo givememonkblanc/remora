@@ -123,15 +123,54 @@ fn provider_models(
                 None,
             ),
         ]),
-        "anthropic" => Ok(vec![make(
-            "claude-sonnet-4-6",
-            "anthropic",
-            "https://api.anthropic.com/v1",
-            3.0,
-            15.0,
+        "anthropic" => Ok(vec![
+            make(
+                "claude-haiku-4-5",
+                "anthropic",
+                "https://api.anthropic.com/v1",
+                1.0,
+                5.0,
+                DataScope::External,
+                Some("anthropic"),
+            ),
+            make(
+                "claude-sonnet-4-6",
+                "anthropic",
+                "https://api.anthropic.com/v1",
+                3.0,
+                15.0,
+                DataScope::External,
+                Some("anthropic"),
+            ),
+        ]),
+        "deepseek" => Ok(vec![make(
+            "deepseek-chat",
+            "deepseek",
+            "https://api.deepseek.com/v1",
+            0.28,
+            0.42,
             DataScope::External,
             None,
         )]),
+        "openrouter" => {
+            let model_id = if custom_model.trim().is_empty() {
+                "anthropic/claude-sonnet-4.6"
+            } else {
+                custom_model.trim()
+            };
+            if !valid_id(model_id) {
+                return Err((400, "invalid_model_id"));
+            }
+            Ok(vec![make(
+                model_id,
+                "openrouter",
+                "https://openrouter.ai/api/v1",
+                3.0,
+                15.0,
+                DataScope::External,
+                None,
+            )])
+        }
         "ollama" => {
             let model_id = custom_model.trim();
             if !valid_id(model_id) {
@@ -197,11 +236,14 @@ fn model_json(m: &Model) -> Value {
 }
 
 fn is_flagship(id: &str) -> bool {
-    matches!(id, "gpt-5.4" | "gemini-4-neon" | "claude-sonnet-4-6")
+    matches!(
+        id,
+        "gpt-5.4" | "gemini-4-neon" | "claude-sonnet-4-6" | "anthropic/claude-sonnet-4.6"
+    )
 }
 
 fn is_cheap_tier(m: &Model) -> bool {
-    m.local() || m.input_micro_usd.is_some_and(|v| v <= 0.5)
+    m.local() || m.input_micro_usd.is_some_and(|v| v <= 1.0)
 }
 
 fn build_gate_targets(models: &[Model], preferred_flagship: &str) -> Vec<String> {
@@ -315,7 +357,10 @@ pub(super) fn submit(app: &App, form: ProviderForm) -> Check<&'static str> {
         (vec![], "gate")
     } else {
         let key = form.api_key.trim();
-        let needs_key = matches!(provider.as_str(), "openai" | "gemini" | "anthropic");
+        let needs_key = matches!(
+            provider.as_str(),
+            "openai" | "gemini" | "anthropic" | "deepseek" | "openrouter"
+        );
         if needs_key && (key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic())) {
             return Err((400, "invalid_api_key"));
         }
@@ -342,6 +387,8 @@ pub(super) fn submit(app: &App, form: ProviderForm) -> Check<&'static str> {
             "openai" => "openai",
             "gemini" => "gemini",
             "anthropic" => "anthropic",
+            "deepseek" => "deepseek",
+            "openrouter" => "openrouter",
             "ollama" => "ollama",
             _ => return Err((400, "invalid_provider")),
         };
@@ -498,7 +545,13 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
             r#"<p class="notice" role="status">Gemini API 키를 저장했고 <code>gemini-3.5-flash-lite</code> · <code>gemini-4-neon</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
         Some("anthropic") => {
-            r#"<p class="notice" role="status">Anthropic API 키를 저장했고 <code>claude-sonnet-4-6</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+            r#"<p class="notice" role="status">Anthropic API 키를 저장했고 <code>claude-haiku-4-5</code> · <code>claude-sonnet-4-6</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+        }
+        Some("deepseek") => {
+            r#"<p class="notice" role="status">DeepSeek API 키를 저장했고 <code>deepseek-chat</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
+        }
+        Some("openrouter") => {
+            r#"<p class="notice" role="status">OpenRouter API 키를 저장했고 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
         Some("ollama") => {
             r#"<p class="notice" role="status">로컬 Ollama 모델을 등록했고 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
@@ -525,6 +578,9 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
     let openai_models = by_provider.get("openai").cloned().unwrap_or_default();
     let gemini_models = by_provider.get("gemini").cloned().unwrap_or_default();
     let anthropic_models = by_provider.get("anthropic").cloned().unwrap_or_default();
+    let deepseek_models = by_provider.get("deepseek").cloned().unwrap_or_default();
+    let openrouter_models = by_provider.get("openrouter").cloned().unwrap_or_default();
+    let port = app.console.port();
 
     let gate_summary = if gate_targets.is_empty() {
         "<p class=warn>아직 연결된 모델이 없습니다. 아래에서 API 키를 하나 이상 입력하면 Manta의 <code>remora-gate</code>가 즉시 동작합니다.</p>".to_owned()
@@ -593,7 +649,24 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
             <div class="provider-head"><strong>Anthropic</strong><span>{}</span></div>
             <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
               <input type="hidden" name="provider" value="anthropic">
-              <input type="password" name="api_key" placeholder="sk-ant-... (claude-sonnet-4-6 등록)" required autocomplete="off">
+              <input type="password" name="api_key" placeholder="sk-ant-... (haiku-4-5 + sonnet-4-6 등록)" required autocomplete="off">
+              <button class="primary">저장</button>
+            </form>
+          </div>
+          <div class="provider-row">
+            <div class="provider-head"><strong>DeepSeek API</strong><span>{}</span></div>
+            <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
+              <input type="hidden" name="provider" value="deepseek">
+              <input type="password" name="api_key" placeholder="sk-... (deepseek-chat 저가 코딩 티어 등록)" required autocomplete="off">
+              <button class="primary">저장</button>
+            </form>
+          </div>
+          <div class="provider-row">
+            <div class="provider-head"><strong>OpenRouter</strong><span>{}</span></div>
+            <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
+              <input type="hidden" name="provider" value="openrouter">
+              <input type="password" name="api_key" placeholder="sk-or-... (OpenRouter API 키)" required autocomplete="off">
+              <input type="text" name="model_id" placeholder="모델 ID (기본: anthropic/claude-sonnet-4.6)" value="anthropic/claude-sonnet-4.6" autocomplete="off">
               <button class="primary">저장</button>
             </form>
           </div>
@@ -607,10 +680,21 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
             </form>
           </div>
         </div>
+        <h3>30초 에이전트 연결 (복사해서 바로 사용)</h3>
+        <pre># Claude Code (Anthropic /v1/messages 자동 라우팅)
+export ANTHROPIC_BASE_URL="http://127.0.0.1:{port}"
+export ANTHROPIC_API_KEY="$(cat ~/.config/remora/manta.key)"
+claude
+
+# OpenCode / Aider / Cline / OpenAI SDK
+export OPENAI_BASE_URL="http://127.0.0.1:{port}/v1"
+export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"</pre>
         </section>"#,
         status_badge(&openai_models),
         status_badge(&gemini_models),
         status_badge(&anthropic_models),
+        status_badge(&deepseek_models),
+        status_badge(&openrouter_models),
         status_badge(&local_models),
     );
     let _ = &mut html;

@@ -10,15 +10,15 @@
   <a href="https://github.com/givememonkblanc/remora/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/remora?style=social" alt="GitHub stars"></a>
 </p>
 
-<h3 align="center">Cut coding-agent LLM API bills by 43–50% without dropping SWE-bench pass rate.</h3>
+<h3 align="center">Cut Claude Code, OpenCode, Aider, Cline &amp; Manta API bills by 43–50% — one Rust binary, 10-second setup.</h3>
 
 <p align="center">
-  Single-binary Rust proxy that routes routine agent turns to local/cheap models, escalates hard edits to GPT-5.4 / Gemini 4 Neon / Claude, and strips 58% of bloated JSON tool schemas — zero markup, zero external DB, zero switching tools.
+  Self-hosted proxy speaking both <strong>Anthropic <code>/v1/messages</code></strong> and <strong>OpenAI <code>/v1/chat/completions</code></strong>. Routes routine coding turns to local/cheap models, escalates hard edits to Claude / GPT-5.4 / Gemini 4 Neon, and strips 58% of bloated JSON tool schemas — zero markup, zero external DB, zero YAML.
 </p>
 
 <p align="center">
   <a href="#install-10-seconds">Install</a> ·
-  <a href="#30-second-quick-start-zero-yaml">30s Quick Start</a> ·
+  <a href="#getting-started-step-by-step-30-seconds">Getting Started</a> ·
   <a href="#measured-benchmarks-honest-numbers-including-caveats">Benchmarks</a> ·
   <a href="#why-remora">Why Remora</a> ·
   <a href="docs/playground.html">Offline Playground</a> ·
@@ -38,17 +38,17 @@
 
 ## Why Remora?
 
-Coding agents burn most of their bill repeating giant JSON tool schemas and sending trivial `grep`/`read_file`/test-pass turns to $15–$40/M flagship models. Remora sits at `http://127.0.0.1:8343/v1` under **any** OpenAI-compatible coding agent (**Manta, OpenCode, Aider, Cline, Cursor**) and fixes both in one single binary:
+Coding agents burn most of their bill repeating giant JSON tool schemas and sending trivial `grep`/`read_file`/test-pass turns to $15–$40/M flagship models. Remora sits on loopback (`127.0.0.1:8343`) under **Claude Code, OpenCode, Aider, Cline, Cursor, or Manta** and fixes both in one single binary:
 
 | Capability | **Remora** | LiteLLM | OpenRouter | Direct API |
 | --- | :---: | :---: | :---: | :---: |
 | Single Rust binary (no Python / Postgres / Redis) | **Yes** | No | SaaS | — |
+| Native **Claude Code** (`/v1/messages`) + **OpenAI** (`/v1/chat/completions`) | **Yes** | Yes | Partial | Single |
 | 0% fee markup & keys stay on disk (`0600`) | **Yes** | Yes | No | Yes |
 | Tool-aware coding router (cheap search/read → flagship edit/debug) | **Yes** | Manual | Basic | No |
 | Automatic JSON tool-schema compaction (`compactTools`, **-57.9%** Turn-1 tokens) | **Yes** | No | No | No |
-| Cross-provider wire adapter (Gemini `thought_signature` + GPT-5 `max_completion_tokens`) | **Yes** | Partial | Yes | No |
-| Built-in web UI for 1-click API key setup + live SQLite cost ledger | **Yes** | Separate DB | Cloud UI | No |
-| Region lock & hard per-token margin guardrails | **Yes** | No | Partial | No |
+| Cross-provider wire adapter (Anthropic ↔ OpenAI ↔ Gemini `thought_signature` ↔ GPT-5) | **Yes** | Partial | Yes | No |
+| Zero-YAML `remora start` + 1-click browser setup + SQLite cost ledger | **Yes** | Separate DB | Cloud UI | No |
 
 ![Remora routing architecture](docs/routing-architecture.png)
 
@@ -73,24 +73,51 @@ install -m 755 target/release/remora ~/.local/bin/remora
 
 ---
 
-## 30-Second Quick Start (Zero YAML)
+## Getting Started (Step-by-Step, 30 Seconds)
 
-Pair with **[Manta CLI](https://github.com/givememonkblanc/manta)** for automatic bootstrap and a one-click browser link (`/remora`), or launch standalone:
+New to Remora? No config files, no Docker, and no GPU required.
+
+### Step 1 — Install
 
 ```sh
-# 1. Try the offline outage & routing playground (no API keys required)
-cargo run --locked -p remora -- playground
-
-# 2. Or launch the local gateway + connect API keys in your browser
-remora route ~/.config/remora/router.json
-# Open http://127.0.0.1:8343/console?page=connect to paste OpenAI / Gemini / Anthropic keys or add Ollama.
-# Keys are saved locally with 0600 permissions and hot-reloaded into `remora-gate` with zero restart.
+curl -fsSL https://raw.githubusercontent.com/givememonkblanc/remora/main/install.sh | sh
 ```
 
-### Works with any OpenAI-compatible coding agent
+### Step 2 — Start Remora
 
-Point your existing coding agent at Remora — **keep the agent you already love**:
+```sh
+remora start
+```
 
+Remora automatically creates `~/.config/remora/` (`0600` keys) and prints a one-time setup link:
+
+```text
+Remora http://127.0.0.1:8343
+  Setup / Console (1-time link, 60s): http://127.0.0.1:8343/console/t/a1b2c3d4...
+
+  Claude Code:
+    export ANTHROPIC_BASE_URL="http://127.0.0.1:8343"
+    export ANTHROPIC_API_KEY="$(cat ~/.config/remora/manta.key)"
+```
+
+### Step 3 — Connect at least one provider in your browser
+
+Open the printed `http://127.0.0.1:8343/console/t/...` link and paste any API key (**Anthropic**, **OpenAI**, **Gemini**, **DeepSeek API**, **OpenRouter**) or add a local **Ollama** model (`http://127.0.0.1:11434/v1`).
+
+- Keys are written locally to `~/.config/remora/*.key` with `0600` permissions.
+- `remora-gate` hot-reloads immediately — **no restart needed**.
+
+### Step 4 — Point your coding agent at Remora
+
+#### Claude Code (native `/v1/messages` — no model flag needed!)
+```sh
+export ANTHROPIC_BASE_URL="http://127.0.0.1:8343"
+export ANTHROPIC_API_KEY="$(cat ~/.config/remora/manta.key)"
+claude
+```
+*(Remora automatically maps `claude-*` requests to `remora-gate`, compacts tool schemas, routes routine turns cheaply, and streams native Anthropic SSE back to Claude Code.)*
+
+#### OpenCode / Aider / Cline / Cursor / Manta / OpenAI SDK
 ```sh
 export OPENAI_BASE_URL="http://127.0.0.1:8343/v1"
 export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"
@@ -98,11 +125,42 @@ export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"
 
 | Tool | Configuration |
 | --- | --- |
+| **Claude Code** | `ANTHROPIC_BASE_URL=http://127.0.0.1:8343` + `ANTHROPIC_API_KEY=$(cat ~/.config/remora/manta.key)` |
 | **[Manta CLI](https://github.com/givememonkblanc/manta)** | Native first-class support (`remora-gate` default + `/remora` one-click console link) |
-| **OpenCode** | Set custom OpenAI-compatible provider base URL `http://127.0.0.1:8343/v1`, model `remora-gate` |
+| **OpenCode** | Custom OpenAI-compatible base URL `http://127.0.0.1:8343/v1`, model `remora-gate` |
 | **Aider** | `aider --openai-api-base http://127.0.0.1:8343/v1 --model openai/remora-gate` |
 | **Cline / Roo Code** | API Provider: `OpenAI Compatible`, Base URL: `http://127.0.0.1:8343/v1`, Model ID: `remora-gate` |
 | **Any OpenAI SDK** | `baseURL: "http://127.0.0.1:8343/v1"`, `model: "remora-gate"` |
+
+### Step 5 — Watch your real-time savings
+
+Open `http://127.0.0.1:8343/console?page=usage` (or `?page=kpi`) to inspect every turn, which model served it, token counts, and estimated USD cost in your local SQLite ledger.
+
+### FAQ
+
+<details>
+<summary><strong>Do I need a GPU or local model to use Remora?</strong></summary>
+
+No. Remora works great with cloud-only APIs too — for example **Gemini** (`flash-lite` + `gemini-4-neon`), **Anthropic** (`claude-haiku-4-5` + `claude-sonnet-4-6`), or **DeepSeek API + GPT-5.4**. Adding a local Ollama/DeepSeek model simply drops routine turns to `$0`.
+</details>
+
+<details>
+<summary><strong>What if I only have one API key?</strong></summary>
+
+You still save immediately: `compactTools` trims ~58% of Turn-1 tool-schema tokens, and pasting an Anthropic or Gemini key automatically configures both a fast/cheap tier and a flagship tier inside `remora-gate`.
+</details>
+
+<details>
+<summary><strong>Where are my API keys and prompts stored?</strong></summary>
+
+100% locally on your machine (`~/.config/remora/*.key` with `0600` permissions, loopback-only `127.0.0.1:8343`). Remora never sends telemetry to any cloud server and adds 0% fee markup.
+</details>
+
+<details>
+<summary><strong>Can I use Codex or AGY subscriptions alongside Remora?</strong></summary>
+
+Remora routes API keys and local models over HTTP. To switch seamlessly between `remora-gate`, OpenAI Codex (`app-server`), and Google AGY (`acp`) with automatic conversation handoff, use **[Manta CLI](https://github.com/givememonkblanc/manta)** (`/model`).
+</details>
 
 ![Remora Operator Console](docs/console.png)
 

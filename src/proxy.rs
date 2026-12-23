@@ -396,7 +396,10 @@ async fn send(
             request = request.header("x-remora-local-only", "true");
         }
     }
-    if let Some(limit) = cap {
+    if m.is_anthropic_api() {
+        let wire = crate::anthropic::openai_to_anthropic_request(m.wire(), body);
+        request = request.json(&wire);
+    } else if let Some(limit) = cap {
         // Keep this worker's inferred output cap out of subsequent attempts.
         body["max_tokens"] = json!(limit);
         request = request.json(body);
@@ -460,11 +463,20 @@ async fn send(
 
 async fn complete(upstream: reqwest::Response, attempt: &mut Attempt) -> Result<Body, Failure> {
     let bytes = upstream.bytes().await.map_err(transport)?;
-    let data =
-        serde_json::from_slice(&bytes).map_err(|_| Failure(502, "invalid_response", false))?;
+    let raw_data = serde_json::from_slice::<Value>(&bytes)
+        .map_err(|_| Failure(502, "invalid_response", false))?;
+    if attempt.route.model.is_anthropic_api() {
+        let openai = crate::anthropic::anthropic_json_to_openai(&raw_data)
+            .map_err(|_| Failure(502, "invalid_response", false))?;
+        attempt
+            .meter
+            .observe(&openai, attempt.start)
+            .map_err(|_| Failure(502, "invalid_response", false))?;
+        return Ok(Body::from(openai.to_string()));
+    }
     attempt
         .meter
-        .observe(&data, attempt.start)
+        .observe(&raw_data, attempt.start)
         .map_err(|_| Failure(502, "invalid_response", false))?;
     Ok(Body::from(bytes))
 }
@@ -640,20 +652,30 @@ async fn guarded(
 }
 
 fn streaming(upstream: reqwest::Response, attempt: Attempt) -> Body {
+    let anthropic_conv = attempt.route.model.is_anthropic_api().then(|| {
+        crate::anthropic::AnthropicToOpenAiSse::new(attempt.route.model.wire().to_owned())
+    });
     let chunks = stream::try_unfold(
-        (upstream, attempt, Vec::<u8>::new()),
-        |(mut upstream, mut attempt, mut held)| async move {
+        (upstream, attempt, Vec::<u8>::new(), anthropic_conv),
+        |(mut upstream, mut attempt, mut held, mut conv)| async move {
             if attempt.settled {
                 return Ok(None);
             }
             let result = loop {
                 match upstream.chunk().await {
-                    Ok(Some(bytes)) => {
+                    Ok(Some(raw_bytes)) => {
+                        let bytes = match conv.as_mut() {
+                            Some(c) => c.feed(&raw_bytes),
+                            None => raw_bytes,
+                        };
+                        if bytes.is_empty() {
+                            continue;
+                        }
                         if attempt.meter.feed(&bytes, attempt.start).is_err() {
                             break "interrupted";
                         }
                         if attempt.charge.is_none() {
-                            return Ok(Some((bytes, (upstream, attempt, held))));
+                            return Ok(Some((bytes, (upstream, attempt, held, conv))));
                         }
                         // A DONE line can straddle chunks. Keep partial lines and the terminal
                         // chunk private until the complete stream and its settlement are verified.
@@ -666,10 +688,19 @@ fn streaming(upstream: reqwest::Response, attempt: Attempt) -> Body {
                         }
                         if let Some(last) = bytes.iter().rposition(|b| *b == b'\n') {
                             let tail = held.split_off(held.len() - bytes.len() + last + 1);
-                            return Ok(Some((Bytes::from(held), (upstream, attempt, tail))));
+                            return Ok(Some((Bytes::from(held), (upstream, attempt, tail, conv))));
                         }
                     }
                     Ok(None) => {
+                        if let Some(c) = conv.as_mut() {
+                            let tail = c.finish();
+                            if !tail.is_empty() {
+                                if attempt.meter.feed(&tail, attempt.start).is_err() {
+                                    break "interrupted";
+                                }
+                                held.extend_from_slice(&tail);
+                            }
+                        }
                         if attempt.meter.feed(b"\n", attempt.start).is_err() || !attempt.meter.done
                         {
                             break "interrupted";
@@ -681,7 +712,10 @@ fn streaming(upstream: reqwest::Response, attempt: Attempt) -> Body {
                         if held.is_empty() {
                             return Ok(None);
                         }
-                        return Ok(Some((Bytes::from(held), (upstream, attempt, Vec::new()))));
+                        return Ok(Some((
+                            Bytes::from(held),
+                            (upstream, attempt, Vec::new(), conv),
+                        )));
                     }
                     Err(e) if e.is_timeout() => break "generation_timeout",
                     Err(_) => break "interrupted",

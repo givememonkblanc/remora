@@ -4,12 +4,78 @@ use anyhow::{Result, ensure};
 use remora::config::Config;
 use serde_json::{Value, json};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     process::ExitCode,
     sync::{Arc, Mutex},
     time::Duration,
 };
 use uuid::Uuid;
+
+fn write_secret_file(path: &Path, content: &str) -> Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension(format!("tmp.{}", Uuid::new_v4().simple()));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(&tmp)?;
+    file.write_all(content.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+fn ensure_quickstart_config(port: u16) -> Result<PathBuf> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| anyhow::anyhow!("HOME not set"))?;
+    let cfg_dir = home.join(".config").join("remora");
+    let cfg_path = cfg_dir.join("router.json");
+    if cfg_path.is_file() {
+        return Ok(cfg_path);
+    }
+    std::fs::create_dir_all(&cfg_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&cfg_dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let op_key = cfg_dir.join("operator.key");
+    let manta_key = cfg_dir.join("manta.key");
+    for key_path in [&op_key, &manta_key] {
+        if !key_path.is_file() {
+            let key = format!("{}{}\n", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+            write_secret_file(key_path, &key)?;
+        }
+    }
+    let state_dir = home.join(".local").join("state").join("remora");
+    std::fs::create_dir_all(&state_dir)?;
+    let state_file = state_dir.join("ledger.sqlite");
+    let doc = json!({
+        "port": port,
+        "tokenFile": op_key,
+        "stateFile": state_file,
+        "customerKeyFiles": {
+            "manta": manta_key,
+        },
+        "models": [],
+        "aliases": {},
+        "rules": {}
+    });
+    write_secret_file(
+        &cfg_path,
+        &format!("{}\n", serde_json::to_string_pretty(&doc)?),
+    )?;
+    Ok(cfg_path)
+}
 
 async fn check(config: Config) -> Result<bool> {
     let token = config.token.clone();
@@ -162,6 +228,19 @@ async fn run() -> Result<bool> {
             println!("{}", serde_json::to_string_pretty(&report)?);
             return Ok(report["passed"] == true);
         }
+        "start" => {
+            ensure!(args.len() <= 2, "start port");
+            let port = match args.get(1) {
+                Some(raw) => raw.parse::<u16>()?,
+                None => 8343,
+            };
+            let cfg_path = ensure_quickstart_config(port)?;
+            let mut config = Config::read(&cfg_path, false)?;
+            if args.len() == 2 {
+                config.port = port;
+            }
+            remora::serve_quickstart(config).await?;
+        }
         "route" | "serve" | "check" => {
             ensure!(args.len() == 2, "configuration");
             let config = Config::read(Path::new(&args[1]), false)?;
@@ -192,7 +271,7 @@ async fn run() -> Result<bool> {
             .await?;
         }
         "-h" | "--help" => println!(
-            "Remora by Manta\n  remora playground [--html]\n  remora bench [--wal | --isolated] [--requests 1000] [--rps 1000] [--concurrency 32]\n  remora bench [--isolated] --verify\n  remora keygen FILE\n  remora route CONFIG.json  (serve 별칭 지원)\n  remora arena-fit fin|manta MAP.json < FIT.json\n  remora plan CONFIG.json CASES.json\n  remora check CONFIG.json\n  remora demo [--fail-primary]\n  remora sandbox [--fail-primary] [--prepaid] [--serving]  (REMORA_TOKEN)"
+            "Remora by Manta\n  remora start [PORT]  (zero-config local gateway + 1-click setup link, default 8343)\n  remora playground [--html]\n  remora bench [--wal | --isolated] [--requests 1000] [--rps 1000] [--concurrency 32]\n  remora bench [--isolated] --verify\n  remora keygen FILE\n  remora route CONFIG.json  (serve 별칭 지원)\n  remora arena-fit fin|manta MAP.json < FIT.json\n  remora plan CONFIG.json CASES.json\n  remora check CONFIG.json\n  remora demo [--fail-primary]\n  remora sandbox [--fail-primary] [--prepaid] [--serving]  (REMORA_TOKEN)"
         ),
         _ => anyhow::bail!("arguments"),
     }
