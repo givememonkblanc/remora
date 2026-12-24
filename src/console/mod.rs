@@ -24,7 +24,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 const HISTORY_LIMIT: usize = 50_000;
-const SESSION_SECONDS: u64 = 1800;
+const SESSION_SECONDS: u64 = 604_800; // 7 days for local operator convenience
 const TICKET_SECONDS: u64 = 60;
 
 pub(super) fn now() -> u64 {
@@ -175,6 +175,54 @@ struct Options {
     auto: Option<bool>,
     denied: Option<bool>,
     saved: Option<String>,
+    lang: Option<String>,
+    demo: Option<bool>,
+}
+
+fn resolve_lang(headers: &HeaderMap, options: &Options) -> (bool, Option<&'static str>) {
+    match options
+        .lang
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("en") => return (true, Some("en")),
+        Some("ko") => return (false, Some("ko")),
+        _ => {}
+    }
+    if let Some(cookie_lang) = headers
+        .get(header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|raw| {
+            raw.split(';').find_map(|pair| {
+                let (name, val) = pair.trim().split_once('=')?;
+                (name == "remora_lang").then(|| val.trim().to_ascii_lowercase())
+            })
+        })
+    {
+        if cookie_lang == "en" {
+            return (true, None);
+        }
+        if cookie_lang == "ko" {
+            return (false, None);
+        }
+    }
+    if let Some(accept) = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+    {
+        let primary = accept
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if !primary.is_empty() && !primary.starts_with("ko") {
+            return (true, None);
+        }
+    }
+    (false, None)
 }
 
 #[derive(Deserialize)]
@@ -245,6 +293,7 @@ async fn dispatch(app: &App, req: Request) -> Response {
             if session.is_none() || app.serving {
                 return StatusCode::FORBIDDEN.into_response();
             }
+            let (en, _) = resolve_lang(req.headers(), &Options::default());
             let Ok(Form(input)) = Form::<control::Editor>::from_request(req, &()).await else {
                 return StatusCode::BAD_REQUEST.into_response();
             };
@@ -254,7 +303,8 @@ async fn dispatch(app: &App, req: Request) -> Response {
                 page: Some("routes".into()),
                 ..Default::default()
             };
-            return Html(view::render(&dashboard, &options, true, false, &panel)).into_response();
+            return Html(view::render(&dashboard, &options, true, false, &panel, en))
+                .into_response();
         }
         if path == "/console/providers" {
             if session.is_none() || app.serving {
@@ -311,6 +361,12 @@ async fn dispatch(app: &App, req: Request) -> Response {
         "/console/style.css" => {
             return asset("text/css; charset=utf-8", include_bytes!("style.css"));
         }
+        "/console/app.js" => {
+            return asset(
+                "application/javascript; charset=utf-8",
+                b"document.querySelectorAll('.copy-btn').forEach(function(b){b.addEventListener('click',function(){if(!navigator.clipboard)return;navigator.clipboard.writeText(b.dataset.copy||'').then(function(){var t=b.textContent;b.textContent=b.dataset.done||'Copied';setTimeout(function(){b.textContent=t;},1500);});});});",
+            );
+        }
         "/console/regular.woff2" => {
             return asset("font/woff2", include_bytes!("pretendard-regular.woff2"));
         }
@@ -364,13 +420,23 @@ async fn dispatch(app: &App, req: Request) -> Response {
     let Ok(Query(options)) = Query::<Options>::try_from_uri(req.uri()) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    let (en, set_lang_cookie) = resolve_lang(req.headers(), &options);
     let hours = options
         .hours
         .filter(|h| matches!(h, 1 | 6 | 24))
         .unwrap_or(24);
     let live = session.is_some();
-    let routes = options.page.as_deref() == Some("routes");
-    let kpi_page = options.page.as_deref() == Some("kpi");
+    let demo_preview = !live && options.demo == Some(true);
+    let effective_options = if !live && !demo_preview && options.page.as_deref() != Some("guide") {
+        Options {
+            page: Some("connect".into()),
+            ..options.clone()
+        }
+    } else {
+        options.clone()
+    };
+    let routes = effective_options.page.as_deref() == Some("routes");
+    let kpi_page = effective_options.page.as_deref() == Some("kpi");
     let dashboard = if live {
         data::Dashboard::live(app, hours, !routes && !kpi_page).await
     } else {
@@ -379,13 +445,18 @@ async fn dispatch(app: &App, req: Request) -> Response {
     let panel = if kpi_page {
         kpi::render(app, live, hours)
     } else if live && !app.serving && routes {
-        control::editor(app, &options, None)
-    } else if live && !app.serving && options.page.as_deref() == Some("connect") {
-        providers::render(app, options.saved.as_deref())
-    } else if live && !app.serving && options.page.as_deref() == Some("usage") {
+        control::editor(app, &effective_options, None)
+    } else if live && !app.serving && effective_options.page.as_deref() == Some("connect") {
+        providers::render(app, effective_options.saved.as_deref(), en)
+    } else if live && !app.serving && effective_options.page.as_deref() == Some("usage") {
         let mut panel = if app.store.prepaid {
-            wallet::render(app)
-                .unwrap_or_else(|_| "<p class=warn>지갑을 조회할 수 없습니다.</p>".into())
+            wallet::render(app).unwrap_or_else(|_| {
+                if en {
+                    "<p class=warn>Unable to load wallet.</p>".into()
+                } else {
+                    "<p class=warn>지갑을 조회할 수 없습니다.</p>".into()
+                }
+            })
         } else {
             String::new()
         };
@@ -396,12 +467,18 @@ async fn dispatch(app: &App, req: Request) -> Response {
     };
     let mut page = Html(view::render(
         &dashboard,
-        &options,
+        &effective_options,
         live,
         app.serving,
         &panel,
+        en,
     ))
     .into_response();
+    if let Some(val) = set_lang_cookie {
+        let cookie = format!("remora_lang={val}; SameSite=Lax; Path=/console; Max-Age=31536000");
+        page.headers_mut()
+            .append(header::SET_COOKIE, cookie.parse().unwrap());
+    }
     if options.auto == Some(true) && options.page.as_deref() != Some("connect") {
         page.headers_mut().insert("refresh", "15".parse().unwrap());
     }
@@ -415,6 +492,6 @@ pub(super) async fn handle(app: &App, req: Request) -> Response {
     h.insert("referrer-policy", "same-origin".parse().unwrap());
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
     h.insert("content-security-policy",
-        "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'".parse().unwrap());
+        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'".parse().unwrap());
     res
 }

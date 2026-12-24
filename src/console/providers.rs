@@ -512,7 +512,7 @@ pub(super) fn error_message(code: &str) -> &'static str {
     }
 }
 
-pub(super) fn render(app: &App, saved: Option<&str>) -> String {
+pub(super) fn render(app: &App, saved: Option<&str>, en: bool) -> String {
     let cat = app.catalog();
     let mut by_provider: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut local_models = Vec::new();
@@ -537,42 +537,50 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
         })
         .unwrap_or_default();
 
-    let banner = match saved {
-        Some("openai") => {
+    let banner = match (en, saved) {
+        (true, Some("openai")) => {
+            r#"<p class="notice" role="status">Saved OpenAI API key — <code>gpt-5.4</code> and <code>remora-gate</code> are active now.</p>"#
+        }
+        (false, Some("openai")) => {
             r#"<p class="notice" role="status">OpenAI API 키를 저장했고 <code>gpt-5.4</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
-        Some("gemini") => {
+        (true, Some("gemini")) => {
+            r#"<p class="notice" role="status">Saved Gemini API key — <code>gemini-3.5-flash-lite</code>, <code>gemini-4-neon</code>, and <code>remora-gate</code> are active now.</p>"#
+        }
+        (false, Some("gemini")) => {
             r#"<p class="notice" role="status">Gemini API 키를 저장했고 <code>gemini-3.5-flash-lite</code> · <code>gemini-4-neon</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
-        Some("anthropic") => {
+        (true, Some("anthropic")) => {
+            r#"<p class="notice" role="status">Saved Anthropic API key — <code>claude-haiku-4-5</code>, <code>claude-sonnet-4-6</code>, and <code>remora-gate</code> are active now.</p>"#
+        }
+        (false, Some("anthropic")) => {
             r#"<p class="notice" role="status">Anthropic API 키를 저장했고 <code>claude-haiku-4-5</code> · <code>claude-sonnet-4-6</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
-        Some("deepseek") => {
+        (true, Some("deepseek")) => {
+            r#"<p class="notice" role="status">Saved DeepSeek API key — <code>deepseek-chat</code> and <code>remora-gate</code> are active now.</p>"#
+        }
+        (false, Some("deepseek")) => {
             r#"<p class="notice" role="status">DeepSeek API 키를 저장했고 <code>deepseek-chat</code> 및 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
-        Some("openrouter") => {
+        (true, Some("openrouter")) => {
+            r#"<p class="notice" role="status">Saved OpenRouter API key and updated <code>remora-gate</code>.</p>"#
+        }
+        (false, Some("openrouter")) => {
             r#"<p class="notice" role="status">OpenRouter API 키를 저장했고 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
-        Some("ollama") => {
+        (true, Some("ollama")) => {
+            r#"<p class="notice" role="status">Added local Ollama model and updated <code>remora-gate</code>.</p>"#
+        }
+        (false, Some("ollama")) => {
             r#"<p class="notice" role="status">로컬 Ollama 모델을 등록했고 <code>remora-gate</code>에 즉시 반영했습니다.</p>"#
         }
-        Some("gate") => {
+        (true, Some("gate")) => {
+            r#"<p class="notice" role="status">Updated <code>remora-gate</code> primary flagship preference.</p>"#
+        }
+        (false, Some("gate")) => {
             r#"<p class="notice" role="status"><code>remora-gate</code> 우선순위 라우팅을 업데이트했습니다.</p>"#
         }
         _ => "",
-    };
-
-    let status_badge = |models: &[String]| -> String {
-        if models.is_empty() {
-            r#"<span class="status warn">미설정</span>"#.into()
-        } else {
-            let joined = models
-                .iter()
-                .map(|s| escape(s))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(r#"<span class="status good">연결됨</span> <code>{joined}</code>"#)
-        }
     };
 
     let openai_models = by_provider.get("openai").cloned().unwrap_or_default();
@@ -583,14 +591,26 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
     let port = app.console.port();
 
     let gate_summary = if gate_targets.is_empty() {
-        "<p class=warn>아직 연결된 모델이 없습니다. 아래에서 API 키를 하나 이상 입력하면 Manta의 <code>remora-gate</code>가 즉시 동작합니다.</p>".to_owned()
+        if en {
+            r#"<div class="setup-hero setup-empty"><strong>Step 1 · Connect at least one AI key</strong><p>Save a key below to start using Manta or Claude Code right away. Connect 2+ tiers to automatically route routine steps to cheaper models.</p></div>"#.to_owned()
+        } else {
+            r#"<div class="setup-hero setup-empty"><strong>1단계 · AI 키를 1개 이상 연결하세요</strong><p>키를 저장하면 Manta · Claude Code에서 바로 동작하고, 2개 이상 연결하면 저렴한 모델과 고성능 모델을 자동 분배합니다.</p></div>"#.to_owned()
+        }
     } else {
         let chain = gate_targets
             .iter()
             .map(|id| format!("<code>{}</code>", escape(id)))
             .collect::<Vec<_>>()
             .join(" → ");
-        format!("<p>현재 <code>remora-gate</code> 경로: {chain} (Manta에서 바로 사용 가능)</p>")
+        if en {
+            format!(
+                r#"<div class="setup-hero setup-ready"><span class="pill-ok">✓ Ready</span><p>Active auto-route (<code>remora-gate</code>): {chain}</p></div>"#
+            )
+        } else {
+            format!(
+                r#"<div class="setup-hero setup-ready"><span class="pill-ok">✓ 준비 완료</span><p>현재 자동 라우팅(<code>remora-gate</code>): {chain}</p></div>"#
+            )
+        }
     };
 
     let connected_flagships: Vec<&str> = ["gpt-5.4", "gemini-4-neon", "claude-sonnet-4-6"]
@@ -611,92 +631,213 @@ pub(super) fn render(app: &App, saved: Option<&str>) -> String {
             };
             write!(opts, r#"<option value="{id}" {selected}>{id}</option>"#).unwrap();
         }
+        let (lbl, btn) = if en {
+            ("Primary flagship model", "Apply")
+        } else {
+            ("고난도 작업 메인 모델", "적용")
+        };
         format!(
             r#"<form method="post" action="/console/providers" class="provider-inline">
             <input type="hidden" name="provider" value="gate">
-            <label>고난도 작업 플래그십 우선순위 <select name="flagship">{opts}</select></label>
-            <button class="primary">우선순위 적용</button></form>"#
+            <label>{lbl} <select name="flagship">{opts}</select></label>
+            <button class="primary">{btn}</button></form>"#
         )
     } else {
         String::new()
     };
 
-    let mut html = format!(
+    let more_open = if !deepseek_models.is_empty()
+        || !openrouter_models.is_empty()
+        || !local_models.is_empty()
+    {
+        " open"
+    } else {
+        ""
+    };
+
+    let badge = |models: &[String]| -> String {
+        if models.is_empty() {
+            if en {
+                r#"<span class="pill-off">Not set</span>"#.into()
+            } else {
+                r#"<span class="pill-off">미연결</span>"#.into()
+            }
+        } else if en {
+            format!(
+                r#"<span class="pill-ok">✓ Connected ({})</span>"#,
+                escape(&models.join(", "))
+            )
+        } else {
+            format!(
+                r#"<span class="pill-ok">✓ 연결됨 ({})</span>"#,
+                escape(&models.join(", "))
+            )
+        }
+    };
+
+    let claude_cmd = format!(
+        "export ANTHROPIC_BASE_URL=\"http://127.0.0.1:{port}\"\nexport ANTHROPIC_API_KEY=\"$(cat ~/.config/remora/manta.key)\"\nclaude"
+    );
+    let openai_cmd = format!(
+        "export OPENAI_BASE_URL=\"http://127.0.0.1:{port}/v1\"\nexport OPENAI_API_KEY=\"$(cat ~/.config/remora/manta.key)\""
+    );
+
+    let (
+        step1_title,
+        step1_sub,
+        save_lbl,
+        add_lbl,
+        ph_openai,
+        ph_gemini,
+        ph_anthropic,
+        free_key_lbl,
+        more_summary,
+        ph_deepseek,
+        ph_or_key,
+        ph_or_model,
+        ollama_title,
+        ph_ollama_model,
+        step2_title,
+        auto_pill,
+        manta_desc,
+        copy_lbl,
+        copied_lbl,
+    ) = if en {
+        (
+            "1. Quick API Key Setup",
+            "Keys stay local on your machine (0600)",
+            "Save",
+            "Add",
+            "sk-... paste OpenAI API key",
+            "AIza... paste Gemini API key",
+            "sk-ant-... paste Anthropic API key",
+            "Get free key ↗",
+            "More AI providers (DeepSeek · OpenRouter · Local Ollama)",
+            "sk-... DeepSeek API key",
+            "sk-or-... OpenRouter API key",
+            "Model ID",
+            "Local Ollama",
+            "Model ID (e.g. qwen3-coder)",
+            "2. Use with your coding tool",
+            "Auto-connected",
+            "No extra config needed — just run <code>manta</code> in your terminal.",
+            "Copy",
+            "Copied ✓",
+        )
+    } else {
+        (
+            "1. API 키 빠른 연결",
+            "키는 내 PC에만 안전하게 저장됩니다",
+            "저장",
+            "추가",
+            "sk-... API 키 붙여넣기",
+            "AIza... API 키 붙여넣기",
+            "sk-ant-... API 키 붙여넣기",
+            "무료 키 발급 ↗",
+            "다른 AI 추가 (DeepSeek · OpenRouter · 로컬 Ollama)",
+            "sk-... DeepSeek API 키",
+            "sk-or-... OpenRouter API 키",
+            "모델 ID",
+            "로컬 Ollama",
+            "모델 ID (예: qwen3-coder)",
+            "2. 코딩 툴에서 바로 쓰기",
+            "자동 연결",
+            "별도 설정 없이 터미널에서 <code>manta</code>만 실행하면 바로 연결됩니다.",
+            "복사",
+            "복사됨 ✓",
+        )
+    };
+
+    format!(
         r#"<section class="card settings provider-card">
-        <h2>API 키 빠른 연결 · remora-gate</h2>
-        <p>여기서 API 키를 입력하면 로컬 <code>0600</code> 권한 파일로 안전하게 저장되고, 서버 재시작 없이 Manta CLI에 즉시 연결됩니다.</p>
         {banner}
         {gate_summary}
         {flagship_selector}
+        <h2 class="step-title">{step1_title} <small>{step1_sub}</small></h2>
         <div class="provider-list">
           <div class="provider-row">
-            <div class="provider-head"><strong>OpenAI</strong><span>{}</span></div>
+            <div class="provider-head"><strong>OpenAI</strong>{}</div>
             <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
               <input type="hidden" name="provider" value="openai">
-              <input type="password" name="api_key" placeholder="sk-... (gpt-5.4 등록)" required autocomplete="off">
-              <button class="primary">저장</button>
+              <input type="password" name="api_key" placeholder="{ph_openai}" required autocomplete="off">
+              <button class="primary">{save_lbl}</button>
             </form>
           </div>
           <div class="provider-row">
-            <div class="provider-head"><strong>Google Gemini</strong><span>{}</span></div>
+            <div class="provider-head"><strong>Google Gemini</strong><span>{} <a class="ext-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">{free_key_lbl}</a></span></div>
             <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
               <input type="hidden" name="provider" value="gemini">
-              <input type="password" name="api_key" placeholder="AIza... (flash-lite + gemini-4-neon 등록)" required autocomplete="off">
-              <button class="primary">저장</button>
+              <input type="password" name="api_key" placeholder="{ph_gemini}" required autocomplete="off">
+              <button class="primary">{save_lbl}</button>
             </form>
           </div>
           <div class="provider-row">
-            <div class="provider-head"><strong>Anthropic</strong><span>{}</span></div>
+            <div class="provider-head"><strong>Anthropic (Claude)</strong>{}</div>
             <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
               <input type="hidden" name="provider" value="anthropic">
-              <input type="password" name="api_key" placeholder="sk-ant-... (haiku-4-5 + sonnet-4-6 등록)" required autocomplete="off">
-              <button class="primary">저장</button>
-            </form>
-          </div>
-          <div class="provider-row">
-            <div class="provider-head"><strong>DeepSeek API</strong><span>{}</span></div>
-            <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
-              <input type="hidden" name="provider" value="deepseek">
-              <input type="password" name="api_key" placeholder="sk-... (deepseek-chat 저가 코딩 티어 등록)" required autocomplete="off">
-              <button class="primary">저장</button>
-            </form>
-          </div>
-          <div class="provider-row">
-            <div class="provider-head"><strong>OpenRouter</strong><span>{}</span></div>
-            <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
-              <input type="hidden" name="provider" value="openrouter">
-              <input type="password" name="api_key" placeholder="sk-or-... (OpenRouter API 키)" required autocomplete="off">
-              <input type="text" name="model_id" placeholder="모델 ID (기본: anthropic/claude-sonnet-4.6)" value="anthropic/claude-sonnet-4.6" autocomplete="off">
-              <button class="primary">저장</button>
-            </form>
-          </div>
-          <div class="provider-row">
-            <div class="provider-head"><strong>로컬 모델 (Ollama / DeepSeek)</strong><span>{}</span></div>
-            <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
-              <input type="hidden" name="provider" value="ollama">
-              <input type="text" name="model_id" placeholder="모델 ID (예: qwen3-coder)" required autocomplete="off">
-              <input type="text" name="base_url" placeholder="http://127.0.0.1:11434/v1" value="http://127.0.0.1:11434/v1" autocomplete="off">
-              <button>추가</button>
+              <input type="password" name="api_key" placeholder="{ph_anthropic}" required autocomplete="off">
+              <button class="primary">{save_lbl}</button>
             </form>
           </div>
         </div>
-        <h3>30초 에이전트 연결 (복사해서 바로 사용)</h3>
-        <pre># Claude Code (Anthropic /v1/messages 자동 라우팅)
-export ANTHROPIC_BASE_URL="http://127.0.0.1:{port}"
-export ANTHROPIC_API_KEY="$(cat ~/.config/remora/manta.key)"
-claude
 
-# OpenCode / Aider / Cline / OpenAI SDK
-export OPENAI_BASE_URL="http://127.0.0.1:{port}/v1"
-export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"</pre>
+        <details class="more-providers"{more_open}>
+          <summary>{more_summary}</summary>
+          <div class="provider-list">
+            <div class="provider-row">
+              <div class="provider-head"><strong>DeepSeek</strong>{}</div>
+              <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
+                <input type="hidden" name="provider" value="deepseek">
+                <input type="password" name="api_key" placeholder="{ph_deepseek}" required autocomplete="off">
+                <button class="primary">{save_lbl}</button>
+              </form>
+            </div>
+            <div class="provider-row">
+              <div class="provider-head"><strong>OpenRouter</strong>{}</div>
+              <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
+                <input type="hidden" name="provider" value="openrouter">
+                <input type="password" name="api_key" placeholder="{ph_or_key}" required autocomplete="off">
+                <input type="text" name="model_id" placeholder="{ph_or_model}" value="anthropic/claude-sonnet-4.6" autocomplete="off">
+                <button class="primary">{save_lbl}</button>
+              </form>
+            </div>
+            <div class="provider-row">
+              <div class="provider-head"><strong>{ollama_title}</strong>{}</div>
+              <form method="post" action="/console/providers" autocomplete="off" class="provider-form">
+                <input type="hidden" name="provider" value="ollama">
+                <input type="text" name="model_id" placeholder="{ph_ollama_model}" required autocomplete="off">
+                <input type="text" name="base_url" placeholder="http://127.0.0.1:11434/v1" value="http://127.0.0.1:11434/v1" autocomplete="off">
+                <button>{add_lbl}</button>
+              </form>
+            </div>
+          </div>
+        </details>
+
+        <h2 class="step-title">{step2_title}</h2>
+        <div class="agent-grid">
+          <div class="agent-card">
+            <div class="agent-head"><strong>Manta</strong><span class="pill-ok">{auto_pill}</span></div>
+            <p>{manta_desc}</p>
+          </div>
+          <div class="agent-card">
+            <div class="agent-head"><strong>Claude Code</strong><button type="button" class="copy-btn" data-copy="{claude_attr}" data-done="{copied_lbl}">{copy_lbl}</button></div>
+            <pre>{claude_html}</pre>
+          </div>
+          <div class="agent-card">
+            <div class="agent-head"><strong>OpenCode · Aider · Cline</strong><button type="button" class="copy-btn" data-copy="{openai_attr}" data-done="{copied_lbl}">{copy_lbl}</button></div>
+            <pre>{openai_html}</pre>
+          </div>
+        </div>
         </section>"#,
-        status_badge(&openai_models),
-        status_badge(&gemini_models),
-        status_badge(&anthropic_models),
-        status_badge(&deepseek_models),
-        status_badge(&openrouter_models),
-        status_badge(&local_models),
-    );
-    let _ = &mut html;
-    html
+        badge(&openai_models),
+        badge(&gemini_models),
+        badge(&anthropic_models),
+        badge(&deepseek_models),
+        badge(&openrouter_models),
+        badge(&local_models),
+        claude_attr = escape(&claude_cmd),
+        claude_html = escape(&claude_cmd),
+        openai_attr = escape(&openai_cmd),
+        openai_html = escape(&openai_cmd),
+    )
 }

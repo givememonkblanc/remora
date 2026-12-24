@@ -718,9 +718,9 @@ async fn console_login_is_scoped_and_one_failover_is_one_request() {
     };
     let public = client.get(&page).send().await.unwrap();
     assert_eq!(public.headers()["cache-control"], "no-store");
-    let demo = public.text().await.unwrap();
-    assert!(demo.contains("데모 데이터"));
-    assert!(!demo.contains("worker-secret") && !demo.contains("worker-a"));
+    let unauth = public.text().await.unwrap();
+    assert!(unauth.contains("Remora 로그인"));
+    assert!(!unauth.contains("worker-secret") && !unauth.contains("worker-a"));
     assert_eq!(login().send().await.unwrap().status(), 403);
     assert_eq!(
         login()
@@ -784,14 +784,14 @@ async fn console_login_is_scoped_and_one_failover_is_one_request() {
         .unwrap();
     assert_eq!(response.status(), 303);
     let stale = get(&history).send().await.unwrap().text().await.unwrap();
-    assert!(stale.contains("데모 데이터") && !stale.contains(&trace));
+    assert!(stale.contains("Remora 로그인") && !stale.contains(&trace));
 }
 
 #[tokio::test]
 async fn console_catalog_search_filters_sort_and_compare() {
     let f = Fixture::new("ok").await;
     let catalog = async |query: &str| {
-        let url = format!("{}/console?{query}", f.url);
+        let url = format!("{}/console?demo=true&{query}", f.url);
         client()
             .unwrap()
             .get(url)
@@ -844,4 +844,46 @@ async fn indexed_aliases_keep_catalog_order_and_recheck_request_filters() {
         404
     );
     assert!(f.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn console_supports_english_auto_detection_toggle_and_copy_script() {
+    let f = Fixture::new("ok").await;
+    let http = client().unwrap();
+
+    // English browser Accept-Language automatically serves English UI.
+    let en_auto = http
+        .get(format!("{}/console?page=connect", f.url))
+        .header("accept-language", "en-US,en;q=0.9")
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(en_auto.contains("<html lang=\"en\">"));
+    assert!(en_auto.contains("Connect AI Providers"));
+    assert!(en_auto.contains("Sign in to Remora"));
+    assert!(en_auto.contains("한국어"));
+
+    // Explicit ?lang=en sets persistent remora_lang cookie.
+    let toggle = http
+        .get(format!("{}/console?page=overview&lang=en&demo=true", f.url))
+        .send()
+        .await
+        .unwrap();
+    let cookie = toggle.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(cookie.contains("remora_lang=en"));
+    let body = toggle.text().await.unwrap();
+    assert!(body.contains("Usage & Cost Overview"));
+    assert!(body.contains("Total Requests"));
+
+    // Static copy helper script is served with 200 OK under strict CSP.
+    let js = http
+        .get(format!("{}/console/app.js", f.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(js.status(), 200);
+    assert!(js.text().await.unwrap().contains("copy-btn"));
 }
