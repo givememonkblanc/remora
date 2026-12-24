@@ -646,14 +646,13 @@ pub(super) fn render(app: &App, saved: Option<&str>, en: bool) -> String {
         String::new()
     };
 
-    let more_open = if !deepseek_models.is_empty()
-        || !openrouter_models.is_empty()
-        || !local_models.is_empty()
-    {
-        " open"
-    } else {
-        ""
-    };
+    let more_open =
+        if !deepseek_models.is_empty() || !openrouter_models.is_empty() || !local_models.is_empty()
+        {
+            " open"
+        } else {
+            ""
+        };
 
     let badge = |models: &[String]| -> String {
         if models.is_empty() {

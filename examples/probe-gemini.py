@@ -3,23 +3,10 @@
 Prints only model IDs and short status. Never prints secrets.
 """
 import json
+import os
 import urllib.request
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-
-def load_env(path):
-    out = {}
-    for line in Path(path).read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
-
-env = load_env(ROOT / "dnj-voice/runtime/secrets/gemini-live.env")
-key = env.get("GEMINI_API_KEY")
+key = os.environ.get("GEMINI_API_KEY")
 
 # Candidate models: cheap/fast -> expensive/capable
 models = [

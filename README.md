@@ -31,8 +31,32 @@
 <p align="center">
   <img src="docs/remora-demo.gif" alt="Remora live operator console, routing policy, failover, and SQLite ledger" width="100%">
   <br>
-  <sub>Live Remora console: model catalog, routing rules, automatic failover, and per-attempt SQLite cost ledger. (<a href="https://github.com/givememonkblanc/remora/releases/tag/v0.1.0">Full HD narrated tour in Releases</a>)</sub>
+  <sub>Live Remora console: adaptive routing, automatic failover, and per-attempt SQLite cost ledger. (<a href="https://github.com/givememonkblanc/remora/releases/tag/v0.2.0">Full HD narrated tour in Releases</a>)</sub>
 </p>
+
+---
+
+## Quickest Way to Try (`remora claude` — 10 seconds)
+
+```sh
+# 1. Install single Rust binary (Linux / macOS)
+curl -fsSL https://raw.githubusercontent.com/givememonkblanc/remora/main/install.sh | sh
+
+# 2. Start & paste any API key in the 1-click English/Korean web console (0600 local key)
+remora start
+
+# 3. Run Claude Code (or any agent) through Remora — get a live cost receipt on exit
+remora claude
+# or: remora run aider / remora run opencode / remora run manta
+```
+
+```text
+┌─ Remora Session Summary ─────────────────────────────────────┐
+  18 turns · $0.2410 actual (11 routine · 7 flagship)
+  Models: gemini-3.5-flash-lite (11), gpt-5.4 (7)
+  Console: http://127.0.0.1:8343/console?page=overview
+└──────────────────────────────────────────────────────────────┘
+```
 
 ---
 
@@ -44,13 +68,23 @@ Coding agents burn most of their bill repeating giant JSON tool schemas and send
 | --- | :---: | :---: | :---: | :---: |
 | Single Rust binary (no Python / Postgres / Redis) | **Yes** | No | SaaS | — |
 | Native **Claude Code** (`/v1/messages`) + **OpenAI** (`/v1/chat/completions`) | **Yes** | Yes | Partial | Single |
+| 1-command wrapper + session cost receipt (`remora claude` / `remora run`) | **Yes** | No | No | No |
 | 0% fee markup & keys stay on disk (`0600`) | **Yes** | Yes | No | Yes |
 | Tool-aware coding router (cheap search/read → flagship edit/debug) | **Yes** | Manual | Basic | No |
 | Automatic JSON tool-schema compaction (`compactTools`, **-57.9%** Turn-1 tokens) | **Yes** | No | No | No |
 | Cross-provider wire adapter (Anthropic ↔ OpenAI ↔ Gemini `thought_signature` ↔ GPT-5) | **Yes** | Partial | Yes | No |
-| Zero-YAML `remora start` + 1-click browser setup + SQLite cost ledger | **Yes** | Separate DB | Cloud UI | No |
+| Zero-YAML `remora start` + EN/KO web console + SQLite cost ledger | **Yes** | Separate DB | Cloud UI | No |
 
-![Remora routing architecture](docs/routing-architecture.png)
+```mermaid
+flowchart LR
+    Agent["Claude Code / OpenCode<br/>Aider / Cline / Manta"] -->|"POST /v1/messages<br/>or /v1/chat/completions"| Compact["1. Compact Tool Schemas<br/>(-57.9% Turn-1 tokens)"]
+    Compact --> Router["2. Zero-LLM Coding Classifier<br/>(routine vs hard edit/debug)"]
+    Router -->|"read / grep / test pass"| Cheap["Cheap / Local Tier<br/>Flash-Lite · DeepSeek · Ollama ($0)"]
+    Router -->|"traceback / multi-file edit"| Flagship["Flagship Tier<br/>Claude Sonnet · GPT-5.4 · Gemini Pro"]
+    Cheap -.->|"429 / 5xx auto-failover"| Flagship
+    Cheap --> Ledger[("SQLite WAL Ledger<br/>Per-turn cost & EN/KO Console")]
+    Flagship --> Ledger
+```
 
 ---
 
@@ -107,9 +141,15 @@ Open the printed `http://127.0.0.1:8343/console/t/...` link and paste any API ke
 - Keys are written locally to `~/.config/remora/*.key` with `0600` permissions.
 - `remora-gate` hot-reloads immediately — **no restart needed**.
 
+![Remora Provider Connection Console](docs/connect-en.png)
+
 ### Step 4 — Point your coding agent at Remora
 
-#### Claude Code (native `/v1/messages` — no model flag needed!)
+#### Claude Code (1-command wrapper — auto-starts Remora & prints session cost receipt!)
+```sh
+remora claude
+```
+*(Or set the environment variables manually in your shell:)*
 ```sh
 export ANTHROPIC_BASE_URL="http://127.0.0.1:8343"
 export ANTHROPIC_API_KEY="$(cat ~/.config/remora/manta.key)"
@@ -119,6 +159,8 @@ claude
 
 #### OpenCode / Aider / Cline / Cursor / Manta / OpenAI SDK
 ```sh
+remora run aider --model openai/remora-gate
+# or export manually:
 export OPENAI_BASE_URL="http://127.0.0.1:8343/v1"
 export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"
 ```
@@ -134,7 +176,7 @@ export OPENAI_API_KEY="$(cat ~/.config/remora/manta.key)"
 
 ### Step 5 — Watch your real-time savings
 
-Open `http://127.0.0.1:8343/console?page=usage` (or `?page=kpi`) to inspect every turn, which model served it, token counts, and estimated USD cost in your local SQLite ledger.
+Open `http://127.0.0.1:8343/console?page=overview` (auto-detects English / Korean, with a 1-click `EN / 한국어` toggle in the header) to inspect every turn, which model served it, token counts, and estimated USD cost in your local SQLite ledger.
 
 ### FAQ
 
@@ -207,8 +249,6 @@ Both baseline and Remora had `compactTools` enabled so the comparison isolates *
    - Failures, tracebacks, `>= 4` reads without an edit, complex issues, or user follow-ups → highest-scoring flagship model.
 3. **Compact & Adapt** (`src/rules.rs`, `src/proxy.rs`): strips verbose schema descriptions (`compactTools`) and normalizes provider wire differences (`thought_signature`, `max_completion_tokens`).
 4. **Failover & Meter**: at most two upstream attempts before streaming begins (never replays a started stream), recorded atomically in SQLite WAL (`src/store.rs`).
-
-![Remora Routing Console](docs/routing-console.png)
 
 ---
 

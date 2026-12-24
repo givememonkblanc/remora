@@ -66,7 +66,7 @@ pub fn spark(d: &Dashboard, metric: usize) -> String {
     )
 }
 
-pub fn traffic(d: &Dashboard) -> String {
+pub fn traffic(d: &Dashboard, en: bool) -> String {
     let peak = d
         .series
         .iter()
@@ -81,20 +81,43 @@ pub fn traffic(d: &Dashboard) -> String {
         .find(|v| v * 4 >= peak)
         .unwrap();
     let high = step * 4;
-    let mut html = String::from(
-        r#"<section class="card traffic"><div class="heading"><h2>요청 추이</h2><div class="legend"><span>전체 요청</span><span>로컬 요청</span></div></div>"#,
+    let (heading, total_lbl, local_lbl, empty_lbl, aria_lbl, tip_total, tip_local) = if en {
+        (
+            "Request Volume",
+            "Total",
+            "Local",
+            "No completed requests in the selected period.",
+            "Total and local request counts",
+            "Total",
+            "Local",
+        )
+    } else {
+        (
+            "요청 추이",
+            "전체 요청",
+            "로컬 요청",
+            "선택한 기간에 완료된 요청이 없습니다.",
+            "전체 및 로컬 요청 수",
+            "전체",
+            "로컬",
+        )
+    };
+    let mut html = format!(
+        r#"<section class="card traffic"><div class="heading"><h2>{heading}</h2><div class="legend"><span>{total_lbl}</span><span>{local_lbl}</span></div></div>"#
     );
     if d.total.count == 0 {
-        html.push_str(
-            r#"<div class="empty">선택한 기간에 완료된 요청이 없습니다.</div></section>"#,
-        );
+        write!(html, r#"<div class="empty">{empty_lbl}</div></section>"#).unwrap();
         return html;
     }
     html.push_str(r#"<div class="plot"><div class="axis-y">"#);
     for i in (0..5).rev() {
         write!(html, "<span>{}</span>", number(step * i)).unwrap();
     }
-    html.push_str(r#"</div><svg role="img" aria-label="전체 및 로컬 요청 수" viewBox="0 0 640 200" preserveAspectRatio="none">"#);
+    write!(
+        html,
+        r#"</div><svg role="img" aria-label="{aria_lbl}" viewBox="0 0 640 200" preserveAspectRatio="none">"#
+    )
+    .unwrap();
     for y in [0, 50, 100, 150, 200] {
         write!(html, r#"<path class="grid" d="M0 {y}H640"/>"#).unwrap();
     }
@@ -116,7 +139,14 @@ pub fn traffic(d: &Dashboard) -> String {
         let tip = (x - 60.).clamp(0., 520.);
         let stamp = clock(d.start + d.hours * 3600 * i as u64 / POINTS as u64);
         let y = 200. - 200. * item.count as f64 / high as f64;
-        write!(html,r#"<g class="point"><rect x="{}" y="0" width="14" height="200" fill="transparent"/><g class="tip"><path d="M{x} 0V200" stroke="currentColor" stroke-dasharray="4 4"/><circle cx="{x}" cy="{y}" r="4"/><g transform="translate({tip},4)"><rect width="120" height="63" rx="6"/><text x="10" y="17">{stamp}</text><text x="10" y="35">전체 {}</text><text x="10" y="52">로컬 {}</text></g></g></g>"#,x-7.,number(item.count),number(item.local)).unwrap();
+        write!(
+            html,
+            r#"<g class="point"><rect x="{}" y="0" width="14" height="200" fill="transparent"/><g class="tip"><path d="M{x} 0V200" stroke="currentColor" stroke-dasharray="4 4"/><circle cx="{x}" cy="{y}" r="4"/><g transform="translate({tip},4)"><rect width="120" height="63" rx="6"/><text x="10" y="17">{stamp}</text><text x="10" y="35">{tip_total} {}</text><text x="10" y="52">{tip_local} {}</text></g></g></g>"#,
+            x - 7.,
+            number(item.count),
+            number(item.local)
+        )
+        .unwrap();
     }
     html.push_str(r#"</svg><div class="axis-x">"#);
     for i in 0..7 {
@@ -131,7 +161,7 @@ pub fn traffic(d: &Dashboard) -> String {
     html
 }
 
-pub fn donut(d: &Dashboard) -> String {
+pub fn donut(d: &Dashboard, en: bool) -> String {
     let mut sorted: Vec<_> = d
         .models
         .iter()
@@ -142,11 +172,26 @@ pub fn donut(d: &Dashboard) -> String {
     let count = sorted.len();
     if count > 6 {
         let rest = sorted.split_off(5).iter().map(|s| s.1).sum();
-        sorted.push(("기타", rest));
+        sorted.push((if en { "Other" } else { "기타" }, rest));
     }
-    let mut html = String::from(r#"<section class="card share"><h2>모델별 요청 비중</h2>"#);
+    let (heading, empty_lbl, unit_lbl, models_lbl) = if en {
+        (
+            "Share by Model",
+            "No models have served requests yet.",
+            " reqs",
+            "models",
+        )
+    } else {
+        (
+            "모델별 요청 비중",
+            "요청을 처리한 모델이 없습니다.",
+            "건",
+            "모델",
+        )
+    };
+    let mut html = format!(r#"<section class="card share"><h2>{heading}</h2>"#);
     if count == 0 {
-        html.push_str(r#"<div class="empty">요청을 처리한 모델이 없습니다.</div></section>"#);
+        write!(html, r#"<div class="empty">{empty_lbl}</div></section>"#).unwrap();
         return html;
     }
     html.push_str(
@@ -162,13 +207,23 @@ pub fn donut(d: &Dashboard) -> String {
         } else {
             0.46_f64.min(pct / 3.)
         };
-        write!(html,r#"<circle cx="90" cy="90" r="74" transform="rotate(-90 90 90)" pathLength="100" stroke="{color}" stroke-width="19" fill="none" stroke-dasharray="{:.4} 100" stroke-dashoffset="-{offset:.4}"><title>{name} · {}건</title></circle>"#,pct-gap,number(*n)).unwrap();
-        write!(legend,r#"<li><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="{color}"/></svg><span title="{name}">{name}</span><b>{pct:.1}%</b></li>"#).unwrap();
+        write!(
+            html,
+            r#"<circle cx="90" cy="90" r="74" transform="rotate(-90 90 90)" pathLength="100" stroke="{color}" stroke-width="19" fill="none" stroke-dasharray="{:.4} 100" stroke-dashoffset="-{offset:.4}"><title>{name} · {}{unit_lbl}</title></circle>"#,
+            pct - gap,
+            number(*n)
+        )
+        .unwrap();
+        write!(
+            legend,
+            r#"<li><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="{color}"/></svg><span title="{name}">{name}</span><b>{pct:.1}%</b></li>"#
+        )
+        .unwrap();
         offset += pct;
     }
     write!(
         html,
-        r#"</svg><div><strong>{count}</strong>모델</div></div><ul>{legend}</ul></div></section>"#
+        r#"</svg><div><strong>{count}</strong>{models_lbl}</div></div><ul>{legend}</ul></div></section>"#
     )
     .unwrap();
     html

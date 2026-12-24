@@ -18,18 +18,7 @@ DATA_DIR = ROOT / "swebench-data"
 OUT_DIR = ROOT / "swebench-results"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-def load_env(path):
-    out = {}
-    for line in Path(path).read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
-
-ENV = load_env(ROOT.parent / "dnj-voice/runtime/secrets/gemini-live.env")
-GEMINI_KEY = ENV.get("GEMINI_API_KEY")
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
 
 # Cost per 1M tokens (USD, approximate public pricing). Used for cost estimation.
 # These are placeholders; refine with actual Gemini pricing.

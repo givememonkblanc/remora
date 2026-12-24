@@ -92,11 +92,7 @@ fn menu(page: &str, d: &Dashboard, live: bool, options: &Options, en: bool) -> S
         icon("menu")
     );
     for (key, en_name, ko_name) in PRIMARY_NAV {
-        let current = if key == page {
-            "aria-current=page"
-        } else {
-            ""
-        };
+        let current = if key == page { "aria-current=page" } else { "" };
         let name = tr(en, en_name, ko_name);
         write!(
             html,
@@ -119,11 +115,7 @@ fn menu(page: &str, d: &Dashboard, live: bool, options: &Options, en: bool) -> S
     )
     .unwrap();
     for (key, en_name, ko_name) in ADVANCED_NAV {
-        let current = if key == page {
-            "aria-current=page"
-        } else {
-            ""
-        };
+        let current = if key == page { "aria-current=page" } else { "" };
         let name = tr(en, en_name, ko_name);
         write!(
             html,
@@ -140,7 +132,11 @@ fn menu(page: &str, d: &Dashboard, live: bool, options: &Options, en: bool) -> S
         tr(en, "Sign-in required", "로그인 필요")
     };
     let live_cls = if live { "source live" } else { "source" };
-    let (next_lang, lang_label) = if en { ("ko", "한국어") } else { ("en", "EN") };
+    let (next_lang, lang_label) = if en {
+        ("ko", "한국어")
+    } else {
+        ("en", "EN")
+    };
     let lang_btn = format!(
         r#"<a class="lang-btn" href="?page={page}&amp;hours={}&amp;lang={next_lang}">{lang_label}</a>"#,
         d.hours
@@ -285,9 +281,15 @@ fn status(model: &Model, en: bool) -> String {
             format!(r#"<span class="status warn">재시도 대기 {seconds}초</span>"#)
         }
     } else if model.ready {
-        format!(r#"<span class="status good">{}</span>"#, tr(en, "Healthy", "정상"))
+        format!(
+            r#"<span class="status good">{}</span>"#,
+            tr(en, "Healthy", "정상")
+        )
     } else {
-        format!(r#"<span class="status warn">{}</span>"#, tr(en, "Check", "확인 필요"))
+        format!(
+            r#"<span class="status warn">{}</span>"#,
+            tr(en, "Check", "확인 필요")
+        )
     }
 }
 
@@ -330,7 +332,11 @@ fn models(d: &Dashboard, usage: bool, short: bool, en: bool) -> String {
         .unwrap();
     }
     let col_model = tr(en, "Model", "모델");
-    write!(html, r#"</div><div class="table-wrap"><table><thead><tr><th>{col_model}</th>"#).unwrap();
+    write!(
+        html,
+        r#"</div><div class="table-wrap"><table><thead><tr><th>{col_model}</th>"#
+    )
+    .unwrap();
     if usage {
         html.push_str(tr(
             en,
@@ -484,7 +490,11 @@ fn requests(d: &Dashboard, opt: &Options, en: bool) -> String {
     }
     html.push_str("</tbody></table></div>");
     if count == 0 {
-        let empty = tr(en, "No matching requests yet.", "조건에 맞는 요청이 없습니다.");
+        let empty = tr(
+            en,
+            "No matching requests yet.",
+            "조건에 맞는 요청이 없습니다.",
+        );
         write!(html, "<div class=empty>{empty}</div>").unwrap();
     }
     html.push_str("</section>");
@@ -532,7 +542,11 @@ fn routes(d: &Dashboard, en: bool) -> String {
 
 fn connect(live: bool, denied: bool, en: bool) -> String {
     if live {
-        let text = tr(en, "Console session active (7 days)", "콘솔 로그인됨 (7일 유지)");
+        let text = tr(
+            en,
+            "Console session active (7 days)",
+            "콘솔 로그인됨 (7일 유지)",
+        );
         let btn = tr(en, "Sign out", "로그아웃");
         return format!(
             r#"<div class="session-strip"><span>{text}</span><form method="post" action="/console/logout"><button>{btn}</button></form></div>"#
@@ -554,7 +568,11 @@ fn connect(live: bool, denied: bool, en: bool) -> String {
         "Your session is not active or has expired. Run <code>/remora</code> in Manta or <code>remora start</code> to open with a 1-click sign-in link.",
         "로그인이 필요하거나 세션이 만료되었습니다. Manta에서 <code>/remora</code> 또는 <code>remora start</code> 링크로 열면 자동 로그인됩니다.",
     );
-    let label = tr(en, "Operator key (manual sign-in)", "운영자 키 (직접 입력 시)");
+    let label = tr(
+        en,
+        "Operator key (manual sign-in)",
+        "운영자 키 (직접 입력 시)",
+    );
     let ph = tr(
         en,
         "Contents of ~/.config/remora/operator.key",
@@ -690,8 +708,8 @@ pub fn render(
         _ => {
             html.push_str(&metrics(d, en));
             html.push_str("<div class=charts>");
-            html.push_str(&charts::traffic(d));
-            html.push_str(&charts::donut(d));
+            html.push_str(&charts::traffic(d, en));
+            html.push_str(&charts::donut(d, en));
             html.push_str("</div>");
             html.push_str(&models(d, false, true, en));
         }

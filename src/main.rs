@@ -170,6 +170,176 @@ async fn check(config: Config) -> Result<bool> {
     Ok(success)
 }
 
+struct ModelDelta {
+    id: String,
+    completed: u64,
+    micro_usd: f64,
+    simple: u64,
+    quality: u64,
+}
+
+async fn fetch_metrics_snapshot(
+    client: &reqwest::Client,
+    port: u16,
+    op_key: &str,
+) -> std::collections::BTreeMap<String, (u64, f64, u64, u64)> {
+    let mut out = std::collections::BTreeMap::new();
+    let Ok(resp) = client
+        .get(format!("http://127.0.0.1:{port}/metrics"))
+        .bearer_auth(op_key)
+        .timeout(Duration::from_millis(800))
+        .send()
+        .await
+    else {
+        return out;
+    };
+    let Ok(val) = resp.json::<Value>().await else {
+        return out;
+    };
+    let Some(models) = val.get("models").and_then(Value::as_array) else {
+        return out;
+    };
+    for m in models {
+        let Some(id) = m.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let completed = m.get("completed").and_then(Value::as_u64).unwrap_or(0);
+        let micro_usd = m
+            .get("estimatedMicroUsd")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let simple = m.get("adaptiveSimple").and_then(Value::as_u64).unwrap_or(0);
+        let quality = m
+            .get("adaptiveQuality")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        out.insert(id.to_owned(), (completed, micro_usd, simple, quality));
+    }
+    out
+}
+
+async fn run_wrapped_tool(cmd: &str, tool_args: &[String]) -> Result<bool> {
+    let port: u16 = std::env::var("REMORA_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8343);
+    let cfg_path = ensure_quickstart_config(port)?;
+    let cfg_dir = cfg_path
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("invalid config path"))?;
+    let manta_key = std::fs::read_to_string(cfg_dir.join("manta.key"))?
+        .trim()
+        .to_owned();
+    let op_key = std::fs::read_to_string(cfg_dir.join("operator.key"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+
+    let client = remora::client()?;
+    let health_url = format!("http://127.0.0.1:{port}/healthz");
+    let already_up = client
+        .get(&health_url)
+        .timeout(Duration::from_millis(300))
+        .send()
+        .await
+        .is_ok_and(|r| r.status().is_success());
+
+    let mut spawned_daemon = if !already_up {
+        let exe = std::env::current_exe()?;
+        let child = std::process::Command::new(exe)
+            .arg("route")
+            .arg(&cfg_path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+        let mut ready = false;
+        for _ in 0..25 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if client
+                .get(&health_url)
+                .timeout(Duration::from_millis(250))
+                .send()
+                .await
+                .is_ok_and(|r| r.status().is_success())
+            {
+                ready = true;
+                break;
+            }
+        }
+        ensure!(ready, "Remora failed to start on 127.0.0.1:{port}");
+        Some(child)
+    } else {
+        None
+    };
+
+    let before = if !op_key.is_empty() {
+        fetch_metrics_snapshot(&client, port, &op_key).await
+    } else {
+        Default::default()
+    };
+
+    let status = std::process::Command::new(cmd)
+        .args(tool_args)
+        .env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("ANTHROPIC_API_KEY", &manta_key)
+        .env("OPENAI_BASE_URL", format!("http://127.0.0.1:{port}/v1"))
+        .env("OPENAI_API_KEY", &manta_key)
+        .status();
+
+    let after = if !op_key.is_empty() {
+        fetch_metrics_snapshot(&client, port, &op_key).await
+    } else {
+        Default::default()
+    };
+
+    if let Some(ref mut daemon) = spawned_daemon {
+        let _ = daemon.kill();
+        let _ = daemon.wait();
+    }
+
+    let mut deltas = Vec::new();
+    for (id, (c_after, usd_after, s_after, q_after)) in &after {
+        let (c_before, usd_before, s_before, q_before) =
+            before.get(id).copied().unwrap_or((0, 0.0, 0, 0));
+        let dc = c_after.saturating_sub(c_before);
+        if dc > 0 {
+            deltas.push(ModelDelta {
+                id: id.clone(),
+                completed: dc,
+                micro_usd: (usd_after - usd_before).max(0.0),
+                simple: s_after.saturating_sub(s_before),
+                quality: q_after.saturating_sub(q_before),
+            });
+        }
+    }
+    if !deltas.is_empty() {
+        deltas.sort_by(|a, b| b.completed.cmp(&a.completed).then_with(|| a.id.cmp(&b.id)));
+        let turns: u64 = deltas.iter().map(|d| d.completed).sum();
+        let total_usd: f64 = deltas.iter().map(|d| d.micro_usd).sum::<f64>() / 1_000_000.0;
+        let simple_turns: u64 = deltas.iter().map(|d| d.simple).sum();
+        let quality_turns: u64 = deltas.iter().map(|d| d.quality).sum();
+        let breakdown: Vec<String> = deltas
+            .iter()
+            .map(|d| format!("{} ({})", d.id, d.completed))
+            .collect();
+        eprintln!("\n┌─ Remora Session Summary ─────────────────────────────────────┐");
+        if simple_turns > 0 || quality_turns > 0 {
+            eprintln!(
+                "  {turns} turns · ${total_usd:.4} actual ({simple_turns} routine · {quality_turns} flagship)"
+            );
+        } else {
+            eprintln!("  {turns} turns · ${total_usd:.4} actual");
+        }
+        eprintln!("  Models: {}", breakdown.join(", "));
+        eprintln!("  Console: http://127.0.0.1:{port}/console?page=overview");
+        eprintln!("└──────────────────────────────────────────────────────────────┘");
+    }
+
+    let status = status.map_err(|e| anyhow::anyhow!("Failed to launch `{cmd}`: {e}"))?;
+    Ok(status.success())
+}
+
 async fn run() -> Result<bool> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("--help");
@@ -228,6 +398,13 @@ async fn run() -> Result<bool> {
             println!("{}", serde_json::to_string_pretty(&report)?);
             return Ok(report["passed"] == true);
         }
+        "claude" => {
+            return run_wrapped_tool("claude", &args[1..]).await;
+        }
+        "run" => {
+            ensure!(args.len() >= 2, "usage: remora run <command> [args...]");
+            return run_wrapped_tool(&args[1], &args[2..]).await;
+        }
         "start" => {
             ensure!(args.len() <= 2, "start port");
             let port = match args.get(1) {
@@ -271,9 +448,9 @@ async fn run() -> Result<bool> {
             .await?;
         }
         "-h" | "--help" => println!(
-            "Remora by Manta\n  remora start [PORT]  (zero-config local gateway + 1-click setup link, default 8343)\n  remora playground [--html]\n  remora bench [--wal | --isolated] [--requests 1000] [--rps 1000] [--concurrency 32]\n  remora bench [--isolated] --verify\n  remora keygen FILE\n  remora route CONFIG.json  (serve 별칭 지원)\n  remora arena-fit fin|manta MAP.json < FIT.json\n  remora plan CONFIG.json CASES.json\n  remora check CONFIG.json\n  remora demo [--fail-primary]\n  remora sandbox [--fail-primary] [--prepaid] [--serving]  (REMORA_TOKEN)"
+            "Remora — Adaptive Rust LLM Routing Gateway\n  remora start [PORT]          Zero-config local gateway + 1-click setup link (default 8343)\n  remora claude [ARGS...]      Run Claude Code through Remora with a live session cost receipt\n  remora run <CMD> [ARGS...]   Run any coding agent (aider, opencode, manta, ...) via Remora\n  remora playground [--html]   Open offline failover & margin simulator\n  remora bench [--wal | --isolated] [--requests 1000] [--rps 1000] [--concurrency 32]\n  remora bench [--isolated] --verify\n  remora keygen FILE\n  remora route CONFIG.json     Run with an explicit router.json (alias: serve)\n  remora arena-fit fin|manta MAP.json < FIT.json\n  remora plan CONFIG.json CASES.json\n  remora check CONFIG.json\n  remora demo [--fail-primary]\n  remora sandbox [--fail-primary] [--prepaid] [--serving]  (REMORA_TOKEN)"
         ),
-        _ => anyhow::bail!("arguments"),
+        _ => anyhow::bail!("unknown command `{mode}`"),
     }
     Ok(true)
 }
@@ -282,8 +459,8 @@ async fn main() -> ExitCode {
     match run().await {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
-        Err(_) => {
-            eprintln!("Remora 실행 인수와 설정을 확인하세요. remora --help");
+        Err(err) => {
+            eprintln!("Remora error: {err:#}\nRun `remora --help` for usage.");
             ExitCode::from(2)
         }
     }
