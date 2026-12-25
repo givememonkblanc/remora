@@ -280,7 +280,10 @@ pub(crate) async fn handle_batches(
     spawn_batch_worker(
         Arc::clone(app),
         batch_id,
+        customer.map(str::to_owned),
+        model_id,
         normalized,
+        Vec::new(),
         offer_bg,
         region.map(str::to_owned),
         local_only,
@@ -294,21 +297,39 @@ pub(crate) async fn handle_batches(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_batch_worker(
     app_bg: Arc<App>,
     batch_id: String,
+    customer_bg: Option<String>,
+    model_id: String,
     normalized: Vec<(String, Value)>,
+    prior_results: Vec<Value>,
     offer_bg: Option<Offer>,
     region_bg: Option<String>,
     local_only: bool,
 ) {
     tokio::spawn(async move {
-        let mut completed = 0usize;
-        let mut failed = 0usize;
-        let mut results: Vec<Value> = Vec::with_capacity(normalized.len());
+        let done_ids: std::collections::HashSet<String> = prior_results
+            .iter()
+            .filter_map(|r| r["custom_id"].as_str().map(str::to_owned))
+            .collect();
+        let mut completed = prior_results
+            .iter()
+            .filter(|r| {
+                r["status_code"]
+                    .as_u64()
+                    .is_some_and(|s| (200..300).contains(&s))
+            })
+            .count();
+        let mut failed = prior_results.len().saturating_sub(completed);
+        let mut results: Vec<Value> = prior_results;
         let mut cancelled = false;
 
         for (custom_id, mut item_body) in normalized {
+            if done_ids.contains(&custom_id) {
+                continue;
+            }
             if app_bg.store.batch_is_cancelled(&batch_id) {
                 cancelled = true;
                 break;
@@ -323,9 +344,74 @@ pub(crate) fn spawn_batch_worker(
                 None,
             );
             match plan {
-                Ok(plan) => {
+                Ok(mut plan) => {
+                    let charge = if let (Some(cust), Some(offer)) =
+                        (customer_bg.as_deref(), offer_bg.as_ref())
+                    {
+                        let snapshot = app_bg.store.snapshot();
+                        let hold = if app_bg.store.prepaid {
+                            match crate::store::wallet::quote(offer.sale(), &mut item_body) {
+                                Ok(amount) => Some(amount),
+                                Err((status, code)) => {
+                                    failed += 1;
+                                    results.push(json!({
+                                        "custom_id": custom_id,
+                                        "status_code": status,
+                                        "error": {"code": code},
+                                    }));
+                                    let encoded = serde_json::to_string(&results).ok();
+                                    app_bg.store.update_batch_progress(
+                                        &batch_id,
+                                        "in_progress",
+                                        completed,
+                                        failed,
+                                        encoded.as_deref(),
+                                        false,
+                                    );
+                                    continue;
+                                }
+                            }
+                        } else {
+                            None
+                        };
+                        match app_bg
+                            .store
+                            .reserve(
+                                &snapshot,
+                                cust,
+                                &model_id,
+                                item_trace,
+                                item_trace,
+                                std::mem::take(&mut plan.reference),
+                                hold,
+                            )
+                            .await
+                        {
+                            Ok(ch) => Some(ch),
+                            Err((status, code)) => {
+                                failed += 1;
+                                results.push(json!({
+                                    "custom_id": custom_id,
+                                    "status_code": status,
+                                    "error": {"code": code},
+                                }));
+                                let encoded = serde_json::to_string(&results).ok();
+                                app_bg.store.update_batch_progress(
+                                    &batch_id,
+                                    "in_progress",
+                                    completed,
+                                    failed,
+                                    encoded.as_deref(),
+                                    false,
+                                );
+                                continue;
+                            }
+                        }
+                    } else {
+                        None
+                    };
                     let res =
-                        proxy::dispatch(&app_bg, plan, item_body, item_trace, item_trace, None)
+                        proxy::dispatch(&app_bg, plan, item_body, item_trace, item_trace, charge)
                             .await;
                     let status = res.status().as_u16();
                     let raw = to_bytes(res.into_body(), 4 * 1024 * 1024)
@@ -394,12 +480,16 @@ pub(crate) fn resume_pending_batches(app: &Arc<App>) {
         return;
     }
     let snapshot = app.store.snapshot();
-    for (batch_id, owner, model_id, raw_requests) in pending {
+    for (batch_id, owner, model_id, raw_requests, raw_results) in pending {
         let Ok(items) = serde_json::from_str::<Vec<Value>>(&raw_requests) else {
             app.store
                 .update_batch_progress(&batch_id, "failed", 0, 1, None, true);
             continue;
         };
+        let prior_results: Vec<Value> = raw_results
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<Vec<Value>>(s).ok())
+            .unwrap_or_default();
         let mut normalized = Vec::with_capacity(items.len());
         for item in items {
             let Some(cid) = item["custom_id"].as_str() else {
@@ -410,15 +500,19 @@ pub(crate) fn resume_pending_batches(app: &Arc<App>) {
             body["stream"] = json!(false);
             normalized.push((cid.to_owned(), body));
         }
-        let offer = snapshot
-            .rules
-            .get(&owner)
+        let customer_opt = (owner != "__operator__").then_some(owner);
+        let offer = customer_opt
+            .as_deref()
+            .and_then(|c| snapshot.rules.get(c))
             .and_then(|a| a.models.get(&model_id))
             .cloned();
         spawn_batch_worker(
             Arc::clone(app),
             batch_id,
+            customer_opt,
+            model_id,
             normalized,
+            prior_results,
             offer,
             None,
             app.local_only,

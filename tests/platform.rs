@@ -159,6 +159,32 @@ impl Harness {
             chat_calls,
         }
     }
+
+    async fn topup(&self, customer: &str, event_id: &str, amount_krw: i64) {
+        let c = client().unwrap();
+        let payload = json!({
+            "eventId": event_id,
+            "customer": customer,
+            "amountKrw": amount_krw,
+            "type": "topup"
+        })
+        .to_string();
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, self.webhook_secret.as_bytes());
+        let tag = ring::hmac::sign(&key, payload.as_bytes());
+        let mut sig_hex = String::from("sha256=");
+        for b in tag.as_ref() {
+            sig_hex.push_str(&format!("{b:02x}"));
+        }
+        let res = c
+            .post(format!("{}/v1/billing/webhook", self.url))
+            .header("content-type", "application/json")
+            .header("x-remora-signature", &sig_hex)
+            .body(payload)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status().as_u16(), 200);
+    }
 }
 
 #[tokio::test]
@@ -275,6 +301,8 @@ async fn batches_execute_persist_isolate_tenants_and_admin_reload_works() {
         .unwrap();
     let alice_key = alice_res["key"].as_str().unwrap();
     let bob_key = bob_res["key"].as_str().unwrap();
+    h.topup("alice", "22222222-2222-4222-8222-222222222222", 10000)
+        .await;
 
     // Submit 2-item batch as alice.
     let batch: Value = c
@@ -431,8 +459,8 @@ async fn files_api_feeds_batches_hmac_webhook_credits_wallet_and_allowed_hosts_e
         .unwrap();
     assert_eq!(bob_file.status().as_u16(), 404);
 
-    // Run batch from uploaded file_id.
-    let batch: Value = c
+    // Run batch from uploaded file_id: before topup prepaid batch fails with 402 insufficient_credit!
+    let unfunded_batch: Value = c
         .post(format!("{}/v1/batches", h.url))
         .header("authorization", format!("Bearer {alice_key}"))
         .json(&json!({"model": "fast-chat", "input_file_id": file_id}))
@@ -442,11 +470,11 @@ async fn files_api_feeds_batches_hmac_webhook_credits_wallet_and_allowed_hosts_e
         .json()
         .await
         .unwrap();
-    let batch_id = batch["id"].as_str().unwrap().to_owned();
-    let mut done = json!({});
+    let unfunded_id = unfunded_batch["id"].as_str().unwrap().to_owned();
+    let mut unfunded_done = json!({});
     for _ in 0..40 {
-        done = c
-            .get(format!("{}/v1/batches/{batch_id}", h.url))
+        unfunded_done = c
+            .get(format!("{}/v1/batches/{unfunded_id}", h.url))
             .header("authorization", format!("Bearer {alice_key}"))
             .send()
             .await
@@ -454,13 +482,13 @@ async fn files_api_feeds_batches_hmac_webhook_credits_wallet_and_allowed_hosts_e
             .json()
             .await
             .unwrap();
-        if done["status"] == "completed" {
+        if unfunded_done["status"] == "failed" {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(done["status"], "completed");
-    assert_eq!(done["request_counts"]["completed"], 2);
+    assert_eq!(unfunded_done["status"], "failed");
+    assert_eq!(unfunded_done["results"][0]["status_code"], 402);
 
     // 2. Signed HMAC-SHA256 billing webhook credits alice's wallet; bad signature returns 401.
     let payload = json!({
@@ -506,6 +534,47 @@ async fn files_api_feeds_batches_hmac_webhook_credits_wallet_and_allowed_hosts_e
         .await
         .unwrap();
     assert_eq!(wallet["paidKrw"], 50000);
+
+    // Now that alice has credit, re-running the exact same input_file_id batch completes & charges wallet!
+    let batch: Value = c
+        .post(format!("{}/v1/batches", h.url))
+        .header("authorization", format!("Bearer {alice_key}"))
+        .json(&json!({"model": "fast-chat", "input_file_id": file_id}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let batch_id = batch["id"].as_str().unwrap().to_owned();
+    let mut done = json!({});
+    for _ in 0..40 {
+        done = c
+            .get(format!("{}/v1/batches/{batch_id}", h.url))
+            .header("authorization", format!("Bearer {alice_key}"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if done["status"] == "completed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(done["status"], "completed");
+    assert_eq!(done["request_counts"]["completed"], 2);
+    let wallet_after: Value = c
+        .get(format!("{}/v1/wallet", h.url))
+        .header("authorization", format!("Bearer {alice_key}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(wallet_after["chargedNanoUsd"].as_i64().unwrap() > 0);
 
     // 3. Allowed cloud Host header passes; arbitrary Host is blocked with 403.
     let ok_host = c

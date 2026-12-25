@@ -408,14 +408,16 @@ impl Store {
         self.get_batch(id, scope_customer)
     }
 
-    pub(crate) fn pending_batches_for_recovery(&self) -> Vec<(String, String, String, String)> {
+    pub(crate) fn pending_batches_for_recovery(
+        &self,
+    ) -> Vec<(String, String, String, String, Option<String>)> {
         let ledger = self.db.lock().unwrap();
         let _ = ledger.conn.execute(
             "UPDATE batches SET status = 'cancelled', completed_at = unixepoch() WHERE status = 'cancelling'",
             [],
         );
         let Ok(mut stmt) = ledger.conn.prepare(
-            "SELECT id, customer, model, requests_json FROM batches WHERE status = 'in_progress'",
+            "SELECT id, customer, model, requests_json, results_json FROM batches WHERE status = 'in_progress'",
         ) else {
             return Vec::new();
         };
@@ -425,6 +427,7 @@ impl Store {
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
             ))
         }) else {
             return Vec::new();
