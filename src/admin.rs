@@ -178,6 +178,22 @@ struct Rollback {
     expected_version: i64,
     target_version: i64,
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CreateKey {
+    org: String,
+    customer: String,
+    label: String,
+    #[serde(default)]
+    rpm_limit: Option<u64>,
+    #[serde(default)]
+    tpm_limit: Option<u64>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RevokeKey {
+    id: String,
+}
 
 async fn execute(app: &App, req: Request) -> Check<Value> {
     if req.method() == "GET" {
@@ -197,6 +213,7 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
                 )
             }
             "/admin/rules" => Ok(json!(&*app.store.snapshot())),
+            "/admin/keys" => app.store.list_api_keys(),
             "/admin/ledger" => app.store.ledger(),
             "/admin/wallets" if app.store.prepaid => {
                 let wallets = app
@@ -232,6 +249,23 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
             let (ticket, expires) = app.console.issue_ticket();
             let url = format!("http://127.0.0.1:{}/console/t/{ticket}", app.console.port());
             return Ok(json!({"url": url, "expiresInSeconds": expires}));
+        }
+        "/admin/keys" => {
+            let input: CreateKey = serde_json::from_slice(&bytes).map_err(|_| invalid)?;
+            return app.store.create_api_key(
+                &input.org,
+                &input.customer,
+                &input.label,
+                input.rpm_limit,
+                input.tpm_limit,
+            );
+        }
+        "/admin/keys/revoke" => {
+            let input: RevokeKey = serde_json::from_slice(&bytes).map_err(|_| invalid)?;
+            return app.store.revoke_api_key(&input.id);
+        }
+        "/admin/reload" => {
+            return app.reload_from_disk();
         }
         "/admin/simulate" => {
             return simulate(app, serde_json::from_slice(&bytes).map_err(|_| invalid)?);

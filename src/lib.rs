@@ -6,6 +6,7 @@ pub mod config;
 mod console;
 mod guard;
 mod meter;
+mod platform;
 mod policy;
 mod proxy;
 mod quality;
@@ -220,6 +221,17 @@ impl App {
             aliases: next_aliases,
         });
         Ok(())
+    }
+    pub(crate) fn reload_from_disk(&self) -> rules::Check<Value> {
+        let Some(path) = self.config_path.as_deref() else {
+            return Err((400, "no_config_path"));
+        };
+        let _guard = self.catalog_lock.lock().unwrap();
+        let fresh = Config::read(path, self.serving).map_err(|_| (400, "invalid_config"))?;
+        let count = fresh.models.len();
+        self.upsert_catalog(fresh.models, fresh.aliases)
+            .map_err(|_| (400, "invalid_config"))?;
+        Ok(json!({"reloaded": true, "models": count}))
     }
     fn region_allowed(&self, model: &Model, requested: Option<&str>) -> bool {
         let configured = self
@@ -463,11 +475,18 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
             .unwrap_or_default()
     };
     let admin = bool::from(auth.ct_eq(app.auth.as_bytes()));
-    let customer = app
+    let static_customer = app
         .customers
         .iter()
         .find(|(_, key)| bool::from(auth.ct_eq(key.as_bytes())))
         .map(|(name, _)| name.as_str());
+    let dynamic_key = if !admin && static_customer.is_none() {
+        app.store.authenticate_api_key(auth)
+    } else {
+        None
+    };
+    let customer: Option<&str> =
+        static_customer.or_else(|| dynamic_key.as_ref().map(|k| k.customer.as_str()));
     let monitor = app
         .metrics_auth
         .as_ref()
@@ -484,7 +503,7 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         return error(403, "metrics_only", None, false);
     }
     if path.starts_with("/admin/") {
-        if !admin || app.serving {
+        if !admin || (app.serving && path != "/admin/reload") {
             return error(403, "operator_only", None, false);
         }
         return admin::handle(&app, req).await;
@@ -576,6 +595,42 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
             None,
         );
     }
+    let guard_subject = dynamic_key
+        .as_ref()
+        .map(|k| format!("key:{}:{}", k.org, k.id))
+        .unwrap_or_else(|| customer.unwrap_or("__operator__").to_owned());
+    let key_rpm = dynamic_key.as_ref().and_then(|k| k.rpm_limit);
+    let key_tpm = dynamic_key.as_ref().and_then(|k| k.tpm_limit);
+
+    if req.method() == "POST" && path == "/v1/embeddings" {
+        return platform::handle_embeddings(
+            &app,
+            req,
+            customer,
+            account,
+            region.as_deref(),
+            local_only,
+            &guard_subject,
+            key_rpm,
+            key_tpm,
+        )
+        .await;
+    }
+    if path == "/v1/batches" || path.starts_with("/v1/batches/") {
+        return platform::handle_batches(
+            &app,
+            req,
+            customer,
+            account,
+            region.as_deref(),
+            local_only,
+            &guard_subject,
+            key_rpm,
+            key_tpm,
+        )
+        .await;
+    }
+
     let is_anthropic_in = req.method() == "POST" && path == "/v1/messages";
     if !is_anthropic_in && (req.method() != "POST" || path != "/v1/chat/completions") {
         return error(404, "unknown_route", None, false);
@@ -644,8 +699,10 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
     {
         return fail(400, "invalid_request", Some(trace), false);
     }
-    let subject = customer.unwrap_or("__operator__");
-    if let Err(rej) = app.guard.check(subject, &body) {
+    if let Err(rej) = app
+        .guard
+        .check_with_limits(&guard_subject, &body, key_rpm, key_tpm)
+    {
         return match rej {
             guard::GuardRejection::RateLimited {
                 code,

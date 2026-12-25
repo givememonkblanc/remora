@@ -52,15 +52,35 @@ impl Guard {
         }
     }
 
+    #[cfg(test)]
     pub fn check(&self, subject: &str, body: &Value) -> Result<(), GuardRejection> {
-        self.check_at(subject, body, Instant::now())
+        self.check_with_limits(subject, body, None, None)
     }
 
-    fn check_at(&self, subject: &str, body: &Value, now: Instant) -> Result<(), GuardRejection> {
+    pub fn check_with_limits(
+        &self,
+        subject: &str,
+        body: &Value,
+        rpm_override: Option<u64>,
+        tpm_override: Option<u64>,
+    ) -> Result<(), GuardRejection> {
+        self.check_at(subject, body, Instant::now(), rpm_override, tpm_override)
+    }
+
+    fn check_at(
+        &self,
+        subject: &str,
+        body: &Value,
+        now: Instant,
+        rpm_override: Option<u64>,
+        tpm_override: Option<u64>,
+    ) -> Result<(), GuardRejection> {
         if self.policy.block_prompt_secrets || !self.blocked_lower.is_empty() {
             check_moderation(body, self.policy.block_prompt_secrets, &self.blocked_lower)?;
         }
-        if self.policy.rpm_limit.is_none() && self.policy.tpm_limit.is_none() {
+        let rpm_limit = rpm_override.or(self.policy.rpm_limit);
+        let tpm_limit = tpm_override.or(self.policy.tpm_limit);
+        if rpm_limit.is_none() && tpm_limit.is_none() {
             return Ok(());
         }
         let est_tokens = estimate_tokens(body);
@@ -84,7 +104,7 @@ impl Guard {
                 })
                 .unwrap_or(1)
         };
-        if let Some(rpm) = self.policy.rpm_limit
+        if let Some(rpm) = rpm_limit
             && (queue.len() as u64) >= rpm
         {
             return Err(GuardRejection::RateLimited {
@@ -92,7 +112,7 @@ impl Guard {
                 retry_after_secs: retry_after(),
             });
         }
-        if let Some(tpm) = self.policy.tpm_limit {
+        if let Some(tpm) = tpm_limit {
             let used: u64 = queue.iter().map(|&(_, t)| t).sum();
             if used.saturating_add(est_tokens) > tpm {
                 return Err(GuardRejection::RateLimited {
@@ -189,13 +209,25 @@ fn estimate_tokens(body: &Value) -> u64 {
                 }
             }
         }
+    } else if let Some(s) = body["input"].as_str() {
+        chars += s.len();
+    } else if let Some(arr) = body["input"].as_array() {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                chars += s.len();
+            }
+        }
     }
     let prompt_est = (chars as u64 / 4).max(1);
-    let max_out = body["max_tokens"]
-        .as_u64()
-        .or_else(|| body["max_completion_tokens"].as_u64())
-        .unwrap_or(256)
-        .min(65_536);
+    let max_out = if body.get("messages").is_some() {
+        body["max_tokens"]
+            .as_u64()
+            .or_else(|| body["max_completion_tokens"].as_u64())
+            .unwrap_or(256)
+            .min(65_536)
+    } else {
+        0
+    };
     prompt_est.saturating_add(max_out)
 }
 
@@ -219,15 +251,27 @@ mod tests {
             ..Default::default()
         });
         let t0 = Instant::now();
-        assert!(g.check_at("alice", &req("hi", 10), t0).is_ok());
+        assert!(g.check_at("alice", &req("hi", 10), t0, None, None).is_ok());
         assert!(
-            g.check_at("alice", &req("hi", 10), t0 + Duration::from_secs(10))
-                .is_ok()
+            g.check_at(
+                "alice",
+                &req("hi", 10),
+                t0 + Duration::from_secs(10),
+                None,
+                None
+            )
+            .is_ok()
         );
         let Err(GuardRejection::RateLimited {
             code,
             retry_after_secs,
-        }) = g.check_at("alice", &req("hi", 10), t0 + Duration::from_secs(20))
+        }) = g.check_at(
+            "alice",
+            &req("hi", 10),
+            t0 + Duration::from_secs(20),
+            None,
+            None,
+        )
         else {
             panic!("expected rpm rate limit");
         };
@@ -235,13 +279,25 @@ mod tests {
         assert!((39..=41).contains(&retry_after_secs));
         // Different customer bucket is unaffected.
         assert!(
-            g.check_at("bob", &req("hi", 10), t0 + Duration::from_secs(20))
-                .is_ok()
+            g.check_at(
+                "bob",
+                &req("hi", 10),
+                t0 + Duration::from_secs(20),
+                None,
+                None
+            )
+            .is_ok()
         );
         // After 60s window expires, alice can send again.
         assert!(
-            g.check_at("alice", &req("hi", 10), t0 + Duration::from_secs(61))
-                .is_ok()
+            g.check_at(
+                "alice",
+                &req("hi", 10),
+                t0 + Duration::from_secs(61),
+                None,
+                None
+            )
+            .is_ok()
         );
     }
 
@@ -252,10 +308,14 @@ mod tests {
             ..Default::default()
         });
         let t0 = Instant::now();
-        assert!(g.check_at("c1", &req("short", 300), t0).is_ok());
-        let Err(GuardRejection::RateLimited { code, .. }) =
-            g.check_at("c1", &req("short", 300), t0 + Duration::from_secs(5))
-        else {
+        assert!(g.check_at("c1", &req("short", 300), t0, None, None).is_ok());
+        let Err(GuardRejection::RateLimited { code, .. }) = g.check_at(
+            "c1",
+            &req("short", 300),
+            t0 + Duration::from_secs(5),
+            None,
+            None,
+        ) else {
             panic!("expected tpm rate limit");
         };
         assert_eq!(code, "rate_limit_tpm_exceeded");
