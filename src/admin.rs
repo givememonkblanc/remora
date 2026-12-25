@@ -214,6 +214,7 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
             }
             "/admin/rules" => Ok(json!(&*app.store.snapshot())),
             "/admin/keys" => app.store.list_api_keys(),
+            "/admin/orgs" => app.store.org_summary(),
             "/admin/ledger" => app.store.ledger(),
             "/admin/wallets" if app.store.prepaid => {
                 let wallets = app

@@ -4,7 +4,10 @@ use crate::{
     App, error, guard, proxy, response,
     rules::{self, Account, Offer},
     runtime,
-    store::wallet::{Action, Payment},
+    store::{
+        self, Entry,
+        wallet::{Action, Payment},
+    },
 };
 use axum::{
     body::{Body, to_bytes},
@@ -105,8 +108,36 @@ pub(crate) async fn handle_embeddings(
     }
     let _ = catalog;
 
+    let charge = if let (Some(cust), Some(offer)) =
+        (customer, account.and_then(|acc| acc.models.get(&model_id)))
+    {
+        let snapshot = app.store.snapshot();
+        let hold = if app.store.prepaid {
+            match offer.sale().amount(8192, 0) {
+                Some(amount) => Some(amount),
+                None => return error(400, "invalid_token_limit", Some(trace), false),
+            }
+        } else {
+            None
+        };
+        let refs: Vec<_> = candidates
+            .iter()
+            .filter_map(|r| rules::Rates::purchase(&r.model))
+            .collect();
+        match app
+            .store
+            .reserve(&snapshot, cust, &model_id, trace, trace, refs, hold)
+            .await
+        {
+            Ok(ch) => Some(ch),
+            Err((status, code)) => return error(status, code, Some(trace), false),
+        }
+    } else {
+        None
+    };
+
     let mut last_status = 502u16;
-    for route in candidates {
+    for (attempt_idx, route) in candidates.iter().enumerate() {
         let mut payload = body.clone();
         payload["model"] = json!(
             route
@@ -129,11 +160,46 @@ pub(crate) async fn handle_embeddings(
             Ok(up) => {
                 let status = up.status().as_u16();
                 let raw = up.bytes().await.unwrap_or_default();
-                if status >= 500 {
+                let is_last = attempt_idx + 1 == candidates.len();
+                if status >= 500 && !is_last {
+                    if let Some(ref ch) = charge {
+                        let _ = store::confirm(Some(ch.record(Entry {
+                            number: attempt_idx + 1,
+                            route: &route.model.id,
+                            supplier: route.model.provider_id(),
+                            status,
+                            outcome: "upstream_5xx",
+                            billable: false,
+                            input: None,
+                            output: None,
+                            buy: rules::Rates::purchase(&route.model),
+                            retry: true,
+                        })))
+                        .await;
+                    }
                     last_status = status;
                     continue;
                 }
                 if let Ok(mut parsed) = serde_json::from_slice::<Value>(&raw) {
+                    let prompt_tokens = parsed["usage"]["prompt_tokens"]
+                        .as_u64()
+                        .or_else(|| parsed["usage"]["total_tokens"].as_u64());
+                    if let Some(ref ch) = charge {
+                        let ok = (200..300).contains(&status);
+                        let _ = store::confirm(Some(ch.record(Entry {
+                            number: attempt_idx + 1,
+                            route: &route.model.id,
+                            supplier: route.model.provider_id(),
+                            status,
+                            outcome: if ok { "ok" } else { "upstream_error" },
+                            billable: ok,
+                            input: prompt_tokens,
+                            output: Some(0),
+                            buy: rules::Rates::purchase(&route.model),
+                            retry: false,
+                        })))
+                        .await;
+                    }
                     if parsed.get("model").is_some() {
                         parsed["model"] = json!(model_id);
                     }
@@ -145,9 +211,40 @@ pub(crate) async fn handle_embeddings(
                         Some(trace),
                     );
                 }
+                if let Some(ref ch) = charge {
+                    let _ = store::confirm(Some(ch.record(Entry {
+                        number: attempt_idx + 1,
+                        route: &route.model.id,
+                        supplier: route.model.provider_id(),
+                        status,
+                        outcome: "invalid_response",
+                        billable: false,
+                        input: None,
+                        output: None,
+                        buy: rules::Rates::purchase(&route.model),
+                        retry: false,
+                    })))
+                    .await;
+                }
                 return response(status, Body::from(raw), "application/json", Some(trace));
             }
             Err(_) => {
+                if let Some(ref ch) = charge {
+                    let is_last = attempt_idx + 1 == candidates.len();
+                    let _ = store::confirm(Some(ch.record(Entry {
+                        number: attempt_idx + 1,
+                        route: &route.model.id,
+                        supplier: route.model.provider_id(),
+                        status: 502,
+                        outcome: "transport_error",
+                        billable: false,
+                        input: None,
+                        output: None,
+                        buy: rules::Rates::purchase(&route.model),
+                        retry: !is_last,
+                    })))
+                    .await;
+                }
                 last_status = 502;
             }
         }

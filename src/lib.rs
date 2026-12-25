@@ -522,6 +522,21 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         };
         return admin::customer_wallet(&app, customer, req).await;
     }
+    if get && path == "/v1/usage" {
+        let Some(customer) = customer else {
+            return error(403, "customer_only", None, false);
+        };
+        #[derive(serde::Deserialize, Default)]
+        struct UsageQuery {
+            hours: Option<u64>,
+        }
+        let q: UsageQuery =
+            serde_urlencoded::from_str(req.uri().query().unwrap_or("")).unwrap_or_default();
+        return match app.store.customer_usage(customer, q.hours.unwrap_or(24)) {
+            Ok(data) => response(200, Body::from(data.to_string()), "application/json", None),
+            Err((s, c)) => error(s, c, None, false),
+        };
+    }
     if customer.is_some() && path == "/metrics" {
         return error(403, "operator_only", None, false);
     }

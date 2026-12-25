@@ -226,8 +226,20 @@ async fn org_api_keys_authenticate_enforce_rpm_and_revoke() {
     assert!(listed["keys"][0].get("key").is_none());
     assert_eq!(listed["keys"][0]["active"], true);
 
-    // 3. Embeddings succeed twice under rpmLimit = 2, then 3rd returns 429.
-    for _ in 0..2 {
+    // 3. Embeddings require prepaid credit, then succeed twice under rpmLimit = 2 and charge wallet!
+    let unfunded_embed = c
+        .post(format!("{}/v1/embeddings", h.url))
+        .header("authorization", format!("Bearer {secret}"))
+        .json(&json!({"model": "text-embed", "input": "no-credit"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unfunded_embed.status().as_u16(), 402);
+
+    h.topup("alice", "33333333-3333-4333-8333-333333333333", 20000)
+        .await;
+
+    for _ in 0..1 {
         let res = c
             .post(format!("{}/v1/embeddings", h.url))
             .header("authorization", format!("Bearer {secret}"))
@@ -240,11 +252,9 @@ async fn org_api_keys_authenticate_enforce_rpm_and_revoke() {
         assert_eq!(body["model"], "text-embed");
         assert_eq!(body["data"][0]["embedding"], json!([0.1, 0.2, 0.3]));
     }
-    assert_eq!(
-        *h.embed_calls.lock().unwrap(),
-        vec!["up-embed-v1", "up-embed-v1"]
-    );
+    assert_eq!(*h.embed_calls.lock().unwrap(), vec!["up-embed-v1"]);
 
+    // 3rd request within 60s window hits rpmLimit = 2 (unfunded 402 counted as 1st, 200 as 2nd).
     let limited = c
         .post(format!("{}/v1/embeddings", h.url))
         .header("authorization", format!("Bearer {secret}"))
@@ -253,6 +263,33 @@ async fn org_api_keys_authenticate_enforce_rpm_and_revoke() {
         .await
         .unwrap();
     assert_eq!(limited.status().as_u16(), 429);
+
+    // Check customer-scoped /v1/usage and operator-only /admin/orgs rollup.
+    let usage: Value = c
+        .get(format!("{}/v1/usage?hours=24", h.url))
+        .header("authorization", format!("Bearer {secret}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(usage["customer"], "alice");
+    assert_eq!(usage["totals"]["charged"], 1);
+    assert!(usage["totals"]["revenueNanoUsd"].as_i64().unwrap() > 0);
+
+    let orgs: Value = c
+        .get(format!("{}/admin/orgs", h.url))
+        .header("authorization", format!("Bearer {}", h.operator))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(orgs["orgs"][0]["org"], "acme-org");
+    assert_eq!(orgs["orgs"][0]["activeKeys"], 1);
+    assert_eq!(orgs["orgs"][0]["requests"], 1);
 
     // 4. Revoke key -> subsequent requests fail with 401 unauthorized.
     let rev = c

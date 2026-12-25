@@ -590,4 +590,98 @@ impl Store {
         db(ledger.conn.execute("DELETE FROM files WHERE id = ?1", [id]))?;
         Ok(json!({"id": id, "object": "file", "deleted": true}))
     }
+
+    pub(crate) fn customer_usage(&self, customer: &str, hours: u64) -> Check<Value> {
+        let clamped_hours = hours.clamp(1, 24 * 365);
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
+            - (clamped_hours as i64 * 3600);
+        self.read(|conn| {
+            let mut stmt = db(conn.prepare(
+                "SELECT r.model, count(*), sum(r.state='charged'),
+                        coalesce(sum(a.input), 0), coalesce(sum(a.output), 0),
+                        coalesce(sum(r.revenue), 0)
+                 FROM requests r
+                 LEFT JOIN (
+                   SELECT request, sum(input) AS input, sum(output) AS output
+                   FROM attempts GROUP BY request
+                 ) a ON r.id = a.request
+                 WHERE r.customer = ?1 AND r.created >= ?2
+                 GROUP BY r.model ORDER BY r.model",
+            ))?;
+            let mapped = db(stmt.query_map(params![customer, since], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            }))?;
+            let rows = db(mapped.collect::<rusqlite::Result<Vec<_>>>())?;
+            let mut total_reqs = 0i64;
+            let mut total_charged = 0i64;
+            let mut total_in = 0i64;
+            let mut total_out = 0i64;
+            let mut total_rev = 0i64;
+            let mut by_model = Vec::with_capacity(rows.len());
+            for (model, reqs, charged, inp, out, rev) in rows {
+                total_reqs += reqs;
+                total_charged += charged;
+                total_in += inp;
+                total_out += out;
+                total_rev += rev;
+                by_model.push(json!({
+                    "model": model,
+                    "requests": reqs,
+                    "charged": charged,
+                    "inputTokens": inp,
+                    "outputTokens": out,
+                    "revenueNanoUsd": rev,
+                }));
+            }
+            Ok(json!({
+                "customer": customer,
+                "windowHours": clamped_hours,
+                "totals": {
+                    "requests": total_reqs,
+                    "charged": total_charged,
+                    "inputTokens": total_in,
+                    "outputTokens": total_out,
+                    "revenueNanoUsd": total_rev,
+                },
+                "byModel": by_model,
+            }))
+        })
+    }
+
+    pub(crate) fn org_summary(&self) -> Check<Value> {
+        self.read(|conn| {
+            let mut stmt = db(conn.prepare(
+                "SELECT k.org, k.customer,
+                        count(*) AS total_keys,
+                        sum(k.revoked IS NULL) AS active_keys,
+                        coalesce((SELECT count(*) FROM requests r WHERE r.customer = k.customer), 0) AS requests,
+                        coalesce((SELECT sum(coalesce(r.revenue, 0)) FROM requests r WHERE r.customer = k.customer), 0) AS revenue
+                 FROM api_keys k
+                 GROUP BY k.org, k.customer
+                 ORDER BY k.org, k.customer",
+            ))?;
+            let mapped = db(stmt.query_map([], |r| {
+                Ok(json!({
+                    "org": r.get::<_, String>(0)?,
+                    "customer": r.get::<_, String>(1)?,
+                    "totalKeys": r.get::<_, i64>(2)?,
+                    "activeKeys": r.get::<_, i64>(3)?,
+                    "requests": r.get::<_, i64>(4)?,
+                    "revenueNanoUsd": r.get::<_, i64>(5)?,
+                }))
+            }))?;
+            let orgs = db(mapped.collect::<rusqlite::Result<Vec<_>>>())?;
+            Ok(json!({"orgs": orgs}))
+        })
+    }
 }
