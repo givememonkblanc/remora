@@ -42,6 +42,13 @@ pub struct Config {
     pub block_prompt_secrets: bool,
     #[serde(default)]
     pub blocked_patterns: Vec<String>,
+    #[serde(default)]
+    pub bind_address: Option<String>,
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
+    pub billing_webhook_secret_file: Option<PathBuf>,
+    #[serde(skip)]
+    pub billing_webhook_secret: Option<String>,
     pub allocations: Option<BTreeMap<String, usize>>,
     pub llama_server: Option<PathBuf>,
     #[serde(skip)]
@@ -175,6 +182,11 @@ impl Config {
             .as_deref()
             .map(secret)
             .transpose()?;
+        config.billing_webhook_secret = config
+            .billing_webhook_secret_file
+            .as_deref()
+            .map(secret)
+            .transpose()?;
         for (id, path) in &config.customer_key_files {
             config.customer_tokens.insert(id.clone(), secret(path)?);
         }
@@ -237,6 +249,32 @@ impl Config {
                 ensure!(valid_region(region), "invalid allowed region");
                 region.make_ascii_lowercase();
             }
+        }
+        if let Some(bind) = &self.bind_address {
+            let ip: std::net::IpAddr = bind
+                .parse()
+                .map_err(|_| anyhow::anyhow!("invalid bindAddress"))?;
+            ensure!(
+                ip.is_loopback() || !self.allowed_hosts.is_empty(),
+                "non-loopback bindAddress requires allowedHosts"
+            );
+        }
+        for host in &mut self.allowed_hosts {
+            let trimmed = host.trim().to_ascii_lowercase();
+            ensure!(
+                !trimmed.is_empty()
+                    && trimmed
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')),
+                "invalid allowedHosts entry"
+            );
+            *host = trimmed;
+        }
+        if let Some(secret_val) = &self.billing_webhook_secret {
+            ensure!(
+                secret_val.len() >= 24 && secret_val.bytes().all(|b| b.is_ascii_graphic()),
+                "billingWebhookSecret"
+            );
         }
         ensure!(
             serving || (self.llama_server.is_none() && self.allocations.is_none()),

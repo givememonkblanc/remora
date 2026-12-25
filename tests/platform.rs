@@ -11,6 +11,7 @@ struct Harness {
     _dir: tempfile::TempDir,
     config_path: std::path::PathBuf,
     operator: String,
+    webhook_secret: String,
     url: String,
     server: JoinHandle<std::io::Result<()>>,
     mock: JoinHandle<std::io::Result<()>>,
@@ -82,16 +83,22 @@ impl Harness {
         let op_file = dir.path().join("op.key");
         let alice_file = dir.path().join("alice.key");
         let bob_file = dir.path().join("bob.key");
+        let webhook_secret = uuid::Uuid::new_v4().to_string();
+        let webhook_file = dir.path().join("webhook.key");
         let state_file = dir.path().join("state.sqlite");
         let config_path = dir.path().join("router.json");
         std::fs::write(&op_file, &operator).unwrap();
         std::fs::write(&alice_file, &alice_key).unwrap();
         std::fs::write(&bob_file, &bob_key).unwrap();
+        std::fs::write(&webhook_file, &webhook_secret).unwrap();
 
         let cfg_json = json!({
             "port": 0,
             "tokenFile": op_file,
             "stateFile": state_file,
+            "mockPrepaid": true,
+            "allowedHosts": ["api.manta.test"],
+            "billingWebhookSecretFile": webhook_file,
             "customerKeyFiles": {
                 "alice": alice_file,
                 "bob": bob_file
@@ -144,6 +151,7 @@ impl Harness {
             _dir: dir,
             config_path,
             operator,
+            webhook_secret,
             url: format!("http://{addr}"),
             server,
             mock,
@@ -365,4 +373,154 @@ async fn batches_execute_persist_isolate_tenants_and_admin_reload_works() {
             .iter()
             .any(|m| m["id"] == "reloaded-v2")
     );
+}
+
+#[tokio::test]
+async fn files_api_feeds_batches_hmac_webhook_credits_wallet_and_allowed_hosts_enforced() {
+    let h = Harness::start().await;
+    let c = client().unwrap();
+
+    // 1. Upload JSONL batch file via /v1/files and run /v1/batches with input_file_id.
+    let alice_res: Value = c
+        .post(format!("{}/admin/keys", h.url))
+        .header("authorization", format!("Bearer {}", h.operator))
+        .json(&json!({"org": "org-f", "customer": "alice", "label": "files-k"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let bob_res: Value = c
+        .post(format!("{}/admin/keys", h.url))
+        .header("authorization", format!("Bearer {}", h.operator))
+        .json(&json!({"org": "org-b", "customer": "bob", "label": "files-b"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let alice_key = alice_res["key"].as_str().unwrap();
+    let bob_key = bob_res["key"].as_str().unwrap();
+
+    let jsonl = format!(
+        "{}\n{}\n",
+        json!({"custom_id": "f1", "body": {"messages": [{"role": "user", "content": "alpha"}]}}),
+        json!({"custom_id": "f2", "body": {"messages": [{"role": "user", "content": "beta"}]}})
+    );
+    let uploaded: Value = c
+        .post(format!("{}/v1/files", h.url))
+        .header("authorization", format!("Bearer {alice_key}"))
+        .json(&json!({"filename": "jobs.jsonl", "purpose": "batch", "content": jsonl}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let file_id = uploaded["id"].as_str().unwrap().to_owned();
+    assert!(file_id.starts_with("file_"));
+
+    // Bob cannot access alice's file.
+    let bob_file = c
+        .get(format!("{}/v1/files/{file_id}", h.url))
+        .header("authorization", format!("Bearer {bob_key}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_file.status().as_u16(), 404);
+
+    // Run batch from uploaded file_id.
+    let batch: Value = c
+        .post(format!("{}/v1/batches", h.url))
+        .header("authorization", format!("Bearer {alice_key}"))
+        .json(&json!({"model": "fast-chat", "input_file_id": file_id}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let batch_id = batch["id"].as_str().unwrap().to_owned();
+    let mut done = json!({});
+    for _ in 0..40 {
+        done = c
+            .get(format!("{}/v1/batches/{batch_id}", h.url))
+            .header("authorization", format!("Bearer {alice_key}"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if done["status"] == "completed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(done["status"], "completed");
+    assert_eq!(done["request_counts"]["completed"], 2);
+
+    // 2. Signed HMAC-SHA256 billing webhook credits alice's wallet; bad signature returns 401.
+    let payload = json!({
+        "eventId": "11111111-1111-4111-8111-111111111111",
+        "customer": "alice",
+        "amountKrw": 50000,
+        "type": "topup"
+    })
+    .to_string();
+    let bad_sig = c
+        .post(format!("{}/v1/billing/webhook", h.url))
+        .header("content-type", "application/json")
+        .header("x-remora-signature", "sha256=deadbeef")
+        .body(payload.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_sig.status().as_u16(), 401);
+
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, h.webhook_secret.as_bytes());
+    let tag = ring::hmac::sign(&key, payload.as_bytes());
+    let mut sig_hex = String::from("sha256=");
+    for b in tag.as_ref() {
+        sig_hex.push_str(&format!("{b:02x}"));
+    }
+    let ok_hook = c
+        .post(format!("{}/v1/billing/webhook", h.url))
+        .header("content-type", "application/json")
+        .header("x-remora-signature", &sig_hex)
+        .body(payload)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok_hook.status().as_u16(), 200);
+
+    let wallet: Value = c
+        .get(format!("{}/v1/wallet", h.url))
+        .header("authorization", format!("Bearer {alice_key}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(wallet["paidKrw"], 50000);
+
+    // 3. Allowed cloud Host header passes; arbitrary Host is blocked with 403.
+    let ok_host = c
+        .get(format!("{}/healthz", h.url))
+        .header("host", "api.manta.test")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok_host.status().as_u16(), 200);
+
+    let bad_host = c
+        .get(format!("{}/healthz", h.url))
+        .header("host", "evil.example.com")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_host.status().as_u16(), 403);
 }

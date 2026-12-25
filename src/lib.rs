@@ -137,6 +137,8 @@ struct App {
     serving: bool,
     local_only: bool,
     allowed_regions: Option<Vec<String>>,
+    allowed_hosts: Vec<String>,
+    billing_webhook_secret: Option<String>,
     client: Client,
     sink: Sink,
 }
@@ -254,12 +256,11 @@ pub async fn bind(
     engines: Option<Engines>,
     sink: Sink,
 ) -> Result<(TcpListener, Router)> {
-    let listener = TcpListener::bind(("127.0.0.1", config.port)).await?;
-    let app = build(config, engines, sink, listener.local_addr()?.port())?;
-    Ok((
-        listener,
-        Router::new().fallback(handle).with_state(Arc::new(app)),
-    ))
+    let bind_ip = config.bind_address.as_deref().unwrap_or("127.0.0.1");
+    let listener = TcpListener::bind((bind_ip, config.port)).await?;
+    let app = Arc::new(build(config, engines, sink, listener.local_addr()?.port())?);
+    platform::resume_pending_batches(&app);
+    Ok((listener, Router::new().fallback(handle).with_state(app)))
 }
 
 fn build(config: Config, engines: Option<Engines>, sink: Sink, port: u16) -> Result<App> {
@@ -338,6 +339,8 @@ fn build(config: Config, engines: Option<Engines>, sink: Sink, port: u16) -> Res
         serving: engines.is_some(),
         local_only: config.local_only,
         allowed_regions: config.allowed_regions,
+        allowed_hosts: config.allowed_hosts,
+        billing_webhook_secret: config.billing_webhook_secret,
         client,
         sink,
     };
@@ -435,16 +438,18 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         .get("host")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    if !matches!(
-        host.parse::<axum::http::uri::Authority>()
-            .ok()
-            .as_ref()
-            .map(|a| a.host()),
-        Some("127.0.0.1" | "localhost")
-    ) || headers
-        .get("origin")
-        .is_some_and(|origin| origin.as_bytes() != format!("http://{host}").as_bytes())
-    {
+    let parsed_host = host
+        .parse::<axum::http::uri::Authority>()
+        .ok()
+        .map(|a| a.host().to_ascii_lowercase());
+    let host_ok = parsed_host.as_deref().is_some_and(|h| {
+        matches!(h, "127.0.0.1" | "localhost") || app.allowed_hosts.iter().any(|a| a == h)
+    });
+    let origin_ok = headers.get("origin").is_none_or(|origin| {
+        origin.as_bytes() == format!("http://{host}").as_bytes()
+            || origin.as_bytes() == format!("https://{host}").as_bytes()
+    });
+    if !host_ok || !origin_ok {
         return error(403, "forbidden", None, false);
     }
     let path = req.uri().path();
@@ -455,6 +460,9 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
     if get && path == "/healthz" {
         let service = if app.serving { "manta-serve" } else { "remora" };
         return Json(json!({"status":"ok", "service":service})).into_response();
+    }
+    if path == "/v1/billing/webhook" {
+        return platform::handle_billing_webhook(&app, req).await;
     }
     let auth_header_count = headers.get_all("authorization").iter().count();
     let x_api_key_count = headers.get_all("x-api-key").iter().count();
@@ -615,6 +623,9 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
             key_tpm,
         )
         .await;
+    }
+    if path == "/v1/files" || path.starts_with("/v1/files/") {
+        return platform::handle_files(&app, req, customer).await;
     }
     if path == "/v1/batches" || path.starts_with("/v1/batches/") {
         return platform::handle_batches(

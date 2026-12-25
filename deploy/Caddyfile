@@ -1,0 +1,9 @@
+# Automatic HTTPS reverse proxy for Remora public API gateway.
+# Replace api.example.com with your domain (must match `allowedHosts` in router.json).
+{$REMORA_DOMAIN:api.example.com} {
+    encode zstd gzip
+    reverse_proxy remora:8343 {
+        header_up Host {http.request.host}
+        flush_interval -1
+    }
+}

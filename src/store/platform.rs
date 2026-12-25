@@ -48,6 +48,17 @@ pub(crate) fn initialize(conn: &Connection) -> rusqlite::Result<()> {
           completed_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS batches_customer_created ON batches(customer, created DESC);
+        CREATE TABLE IF NOT EXISTS files(
+          id TEXT PRIMARY KEY,
+          customer TEXT NOT NULL,
+          filename TEXT NOT NULL,
+          purpose TEXT NOT NULL,
+          bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          content BLOB NOT NULL,
+          created INTEGER NOT NULL DEFAULT(unixepoch())
+        );
+        CREATE INDEX IF NOT EXISTS files_customer_created ON files(customer, created DESC);
         ",
     )
 }
@@ -395,5 +406,185 @@ impl Store {
             ))?;
         }
         self.get_batch(id, scope_customer)
+    }
+
+    pub(crate) fn pending_batches_for_recovery(&self) -> Vec<(String, String, String, String)> {
+        let ledger = self.db.lock().unwrap();
+        let _ = ledger.conn.execute(
+            "UPDATE batches SET status = 'cancelled', completed_at = unixepoch() WHERE status = 'cancelling'",
+            [],
+        );
+        let Ok(mut stmt) = ledger.conn.prepare(
+            "SELECT id, customer, model, requests_json FROM batches WHERE status = 'in_progress'",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    pub(crate) fn create_file(
+        &self,
+        customer: &str,
+        filename: &str,
+        purpose: &str,
+        content: &[u8],
+    ) -> Check<Value> {
+        let filename = filename.trim();
+        let purpose = purpose.trim();
+        if filename.is_empty()
+            || filename.len() > 160
+            || filename.contains(['/', '\\', '\0'])
+            || !matches!(purpose, "batch" | "fine-tune" | "assistants" | "evals")
+            || content.is_empty()
+        {
+            return Err((400, "invalid_file_upload"));
+        }
+        let id = format!("file_{}", Uuid::new_v4().simple());
+        let hash = sha256_hex(content);
+        let ledger = self.db.lock().unwrap();
+        db(ledger.conn.execute(
+            "INSERT INTO files(id, customer, filename, purpose, bytes, sha256, content)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                &id,
+                customer,
+                filename,
+                purpose,
+                content.len() as i64,
+                &hash,
+                content
+            ],
+        ))?;
+        let created: i64 =
+            db(ledger
+                .conn
+                .query_row("SELECT created FROM files WHERE id = ?1", [&id], |r| {
+                    r.get(0)
+                }))?;
+        Ok(json!({
+            "id": id,
+            "object": "file",
+            "bytes": content.len(),
+            "created_at": created,
+            "filename": filename,
+            "purpose": purpose,
+            "sha256": hash,
+            "status": "processed",
+        }))
+    }
+
+    pub(crate) fn list_files(&self, scope_customer: Option<&str>) -> Check<Value> {
+        let ledger = self.db.lock().unwrap();
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
+            Ok(json!({
+                "id": r.get::<_, String>(0)?,
+                "object": "file",
+                "filename": r.get::<_, String>(1)?,
+                "purpose": r.get::<_, String>(2)?,
+                "bytes": r.get::<_, i64>(3)?,
+                "sha256": r.get::<_, String>(4)?,
+                "created_at": r.get::<_, i64>(5)?,
+                "status": "processed",
+            }))
+        };
+        let rows = if let Some(cust) = scope_customer {
+            let mut stmt = db(ledger.conn.prepare(
+                "SELECT id, filename, purpose, bytes, sha256, created
+                 FROM files WHERE customer = ?1 ORDER BY created DESC LIMIT 200",
+            ))?;
+            let mapped = db(stmt.query_map([cust], map_row))?;
+            db(mapped.collect::<rusqlite::Result<Vec<_>>>())?
+        } else {
+            let mut stmt = db(ledger.conn.prepare(
+                "SELECT id, filename, purpose, bytes, sha256, created
+                 FROM files ORDER BY created DESC LIMIT 200",
+            ))?;
+            let mapped = db(stmt.query_map([], map_row))?;
+            db(mapped.collect::<rusqlite::Result<Vec<_>>>())?
+        };
+        Ok(json!({"object": "list", "data": rows}))
+    }
+
+    pub(crate) fn get_file(&self, id: &str, scope_customer: Option<&str>) -> Check<Value> {
+        let ledger = self.db.lock().unwrap();
+        let row = db(ledger
+            .conn
+            .query_row(
+                "SELECT id, customer, filename, purpose, bytes, sha256, created FROM files WHERE id = ?1",
+                [id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, i64>(6)?,
+                    ))
+                },
+            )
+            .optional())?;
+        let Some((fid, owner, filename, purpose, bytes, hash, created)) = row else {
+            return Err((404, "unknown_file"));
+        };
+        if let Some(cust) = scope_customer
+            && owner != cust
+        {
+            return Err((404, "unknown_file"));
+        }
+        Ok(json!({
+            "id": fid,
+            "object": "file",
+            "filename": filename,
+            "purpose": purpose,
+            "bytes": bytes,
+            "sha256": hash,
+            "created_at": created,
+            "status": "processed",
+        }))
+    }
+
+    pub(crate) fn get_file_content(
+        &self,
+        id: &str,
+        scope_customer: Option<&str>,
+    ) -> Check<Vec<u8>> {
+        let ledger = self.db.lock().unwrap();
+        let row = db(ledger
+            .conn
+            .query_row(
+                "SELECT customer, content FROM files WHERE id = ?1",
+                [id],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)),
+            )
+            .optional())?;
+        let Some((owner, content)) = row else {
+            return Err((404, "unknown_file"));
+        };
+        if let Some(cust) = scope_customer
+            && owner != cust
+        {
+            return Err((404, "unknown_file"));
+        }
+        Ok(content)
+    }
+
+    pub(crate) fn delete_file(&self, id: &str, scope_customer: Option<&str>) -> Check<Value> {
+        // Verify ownership first.
+        let _ = self.get_file(id, scope_customer)?;
+        let ledger = self.db.lock().unwrap();
+        db(ledger.conn.execute("DELETE FROM files WHERE id = ?1", [id]))?;
+        Ok(json!({"id": id, "object": "file", "deleted": true}))
     }
 }

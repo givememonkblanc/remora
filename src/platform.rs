@@ -2,14 +2,17 @@
 
 use crate::{
     App, error, guard, proxy, response,
-    rules::{self, Account},
+    rules::{self, Account, Offer},
     runtime,
+    store::wallet::{Action, Payment},
 };
 use axum::{
     body::{Body, to_bytes},
     extract::Request,
     response::Response,
 };
+use ring::hmac;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -209,7 +212,27 @@ pub(crate) async fn handle_batches(
     let Some(model_id) = body["model"].as_str().map(str::to_owned) else {
         return error(400, "invalid_request", Some(trace), false);
     };
-    let Some(items) = body["requests"].as_array() else {
+    let loaded_items: Vec<Value>;
+    let items: &[Value] = if let Some(arr) = body["requests"].as_array() {
+        arr.as_slice()
+    } else if let Some(file_id) = body["input_file_id"].as_str() {
+        let raw_bytes = match app.store.get_file_content(file_id, scope) {
+            Ok(b) => b,
+            Err((s, c)) => return error(s, c, Some(trace), false),
+        };
+        let Ok(text) = std::str::from_utf8(&raw_bytes) else {
+            return error(400, "invalid_file_content", Some(trace), false);
+        };
+        let mut parsed = Vec::new();
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let Ok(v) = serde_json::from_str::<Value>(line) else {
+                return error(400, "invalid_file_content", Some(trace), false);
+            };
+            parsed.push(v);
+        }
+        loaded_items = parsed;
+        loaded_items.as_slice()
+    } else {
         return error(400, "invalid_request", Some(trace), false);
     };
     if items.is_empty() || items.len() > MAX_BATCH_ITEMS {
@@ -253,10 +276,32 @@ pub(crate) async fn handle_batches(
         Err((s, c)) => return error(s, c, Some(trace), false),
     };
     let batch_id = created["id"].as_str().unwrap_or_default().to_owned();
-    let app_bg = Arc::clone(app);
     let offer_bg = account.and_then(|a| a.models.get(&model_id)).cloned();
-    let region_bg = region.map(str::to_owned);
+    spawn_batch_worker(
+        Arc::clone(app),
+        batch_id,
+        normalized,
+        offer_bg,
+        region.map(str::to_owned),
+        local_only,
+    );
 
+    response(
+        200,
+        Body::from(created.to_string()),
+        "application/json",
+        Some(trace),
+    )
+}
+
+pub(crate) fn spawn_batch_worker(
+    app_bg: Arc<App>,
+    batch_id: String,
+    normalized: Vec<(String, Value)>,
+    offer_bg: Option<Offer>,
+    region_bg: Option<String>,
+    local_only: bool,
+) {
     tokio::spawn(async move {
         let mut completed = 0usize;
         let mut failed = 0usize;
@@ -341,11 +386,232 @@ pub(crate) async fn handle_batches(
             true,
         );
     });
+}
 
-    response(
-        200,
-        Body::from(created.to_string()),
-        "application/json",
-        Some(trace),
-    )
+pub(crate) fn resume_pending_batches(app: &Arc<App>) {
+    let pending = app.store.pending_batches_for_recovery();
+    if pending.is_empty() {
+        return;
+    }
+    let snapshot = app.store.snapshot();
+    for (batch_id, owner, model_id, raw_requests) in pending {
+        let Ok(items) = serde_json::from_str::<Vec<Value>>(&raw_requests) else {
+            app.store
+                .update_batch_progress(&batch_id, "failed", 0, 1, None, true);
+            continue;
+        };
+        let mut normalized = Vec::with_capacity(items.len());
+        for item in items {
+            let Some(cid) = item["custom_id"].as_str() else {
+                continue;
+            };
+            let mut body = item["body"].clone();
+            body["model"] = json!(model_id);
+            body["stream"] = json!(false);
+            normalized.push((cid.to_owned(), body));
+        }
+        let offer = snapshot
+            .rules
+            .get(&owner)
+            .and_then(|a| a.models.get(&model_id))
+            .cloned();
+        spawn_batch_worker(
+            Arc::clone(app),
+            batch_id,
+            normalized,
+            offer,
+            None,
+            app.local_only,
+        );
+    }
+}
+
+pub(crate) async fn handle_files(app: &Arc<App>, req: Request, customer: Option<&str>) -> Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let owner = customer.unwrap_or("__operator__");
+    let scope = customer;
+
+    if method == "GET" && path == "/v1/files" {
+        return match app.store.list_files(scope) {
+            Ok(data) => response(200, Body::from(data.to_string()), "application/json", None),
+            Err((s, c)) => error(s, c, None, false),
+        };
+    }
+
+    if let Some(rest) = path.strip_prefix("/v1/files/") {
+        if method == "GET"
+            && let Some(id) = rest.strip_suffix("/content")
+            && !id.contains('/')
+        {
+            return match app.store.get_file_content(id, scope) {
+                Ok(bytes) => response(200, Body::from(bytes), "application/octet-stream", None),
+                Err((s, c)) => error(s, c, None, false),
+            };
+        }
+        if !rest.contains('/') {
+            if method == "GET" {
+                return match app.store.get_file(rest, scope) {
+                    Ok(data) => {
+                        response(200, Body::from(data.to_string()), "application/json", None)
+                    }
+                    Err((s, c)) => error(s, c, None, false),
+                };
+            }
+            if method == "DELETE" {
+                return match app.store.delete_file(rest, scope) {
+                    Ok(data) => {
+                        response(200, Body::from(data.to_string()), "application/json", None)
+                    }
+                    Err((s, c)) => error(s, c, None, false),
+                };
+            }
+        }
+        return error(404, "unknown_route", None, false);
+    }
+
+    if method != "POST" || path != "/v1/files" {
+        return error(405, "method_not_allowed", None, false);
+    }
+
+    let query = req.uri().query().unwrap_or("").to_owned();
+    let content_type = req
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let Ok(bytes) = to_bytes(req.into_body(), 8 * 1024 * 1024).await else {
+        return error(413, "body_too_large", None, false);
+    };
+
+    let (filename, purpose, payload): (String, String, Vec<u8>) =
+        if content_type.starts_with("application/json") {
+            let Ok(v) = serde_json::from_slice::<Value>(&bytes) else {
+                return error(400, "invalid_file_upload", None, false);
+            };
+            let Some(name) = v["filename"].as_str() else {
+                return error(400, "invalid_file_upload", None, false);
+            };
+            let purpose = v["purpose"].as_str().unwrap_or("batch");
+            let Some(content) = v["content"].as_str() else {
+                return error(400, "invalid_file_upload", None, false);
+            };
+            (
+                name.to_owned(),
+                purpose.to_owned(),
+                content.as_bytes().to_vec(),
+            )
+        } else {
+            #[derive(Deserialize, Default)]
+            struct UploadQuery {
+                filename: Option<String>,
+                purpose: Option<String>,
+            }
+            let q: UploadQuery = serde_urlencoded::from_str(&query).unwrap_or_default();
+            (
+                q.filename.unwrap_or_else(|| "upload.jsonl".into()),
+                q.purpose.unwrap_or_else(|| "batch".into()),
+                bytes.to_vec(),
+            )
+        };
+
+    match app.store.create_file(owner, &filename, &purpose, &payload) {
+        Ok(data) => response(200, Body::from(data.to_string()), "application/json", None),
+        Err((s, c)) => error(s, c, None, false),
+    }
+}
+
+fn decode_hex(raw: &str) -> Option<Vec<u8>> {
+    let s = raw.trim();
+    if !s.len().is_multiple_of(2) || s.is_empty() {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
+}
+
+pub(crate) async fn handle_billing_webhook(app: &Arc<App>, req: Request) -> Response {
+    if req.method() != "POST" {
+        return error(405, "method_not_allowed", None, false);
+    }
+    let Some(secret) = app.billing_webhook_secret.as_deref() else {
+        return error(404, "billing_webhook_disabled", None, false);
+    };
+    if !app.store.prepaid {
+        return error(404, "wallet_disabled", None, false);
+    }
+    let sig_header = req
+        .headers()
+        .get("x-remora-signature")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let Some(sig_bytes) = decode_hex(sig_header.strip_prefix("sha256=").unwrap_or(&sig_header))
+    else {
+        return error(401, "invalid_signature", None, false);
+    };
+    let Ok(raw_body) = to_bytes(req.into_body(), 256 * 1024).await else {
+        return error(413, "body_too_large", None, false);
+    };
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    if hmac::verify(&key, &raw_body, &sig_bytes).is_err() {
+        return error(401, "invalid_signature", None, false);
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct BillingEvent {
+        event_id: String,
+        customer: String,
+        amount_krw: i64,
+        #[serde(rename = "type")]
+        kind: String,
+        #[serde(default)]
+        refund_id: Option<String>,
+    }
+    let Ok(ev) = serde_json::from_slice::<BillingEvent>(&raw_body) else {
+        return error(400, "invalid_webhook_payload", None, false);
+    };
+    if !app.customers.contains_key(&ev.customer) {
+        return error(404, "unknown_customer", None, false);
+    }
+    let result = match ev.kind.as_str() {
+        "topup" => {
+            let _ = app.store.payment(
+                Action::Order,
+                Payment {
+                    customer: ev.customer.clone(),
+                    order_id: ev.event_id.clone(),
+                    amount_krw: ev.amount_krw,
+                    refund_id: None,
+                },
+            );
+            app.store.payment(
+                Action::Confirm,
+                Payment {
+                    customer: ev.customer,
+                    order_id: ev.event_id,
+                    amount_krw: ev.amount_krw,
+                    refund_id: None,
+                },
+            )
+        }
+        "refund" => app.store.payment(
+            Action::Refund,
+            Payment {
+                customer: ev.customer,
+                order_id: ev.event_id,
+                amount_krw: ev.amount_krw,
+                refund_id: ev.refund_id,
+            },
+        ),
+        _ => Err((400, "unsupported_webhook_type")),
+    };
+    match result {
+        Ok(data) => response(200, Body::from(data.to_string()), "application/json", None),
+        Err((s, c)) => error(s, c, None, false),
+    }
 }
