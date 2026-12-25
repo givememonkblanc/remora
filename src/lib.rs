@@ -4,6 +4,7 @@ mod anthropic;
 pub mod bench;
 pub mod config;
 mod console;
+mod guard;
 mod meter;
 mod policy;
 mod proxy;
@@ -122,6 +123,7 @@ pub(crate) struct Catalog {
 
 struct App {
     reviews: quality::Reviews,
+    guard: guard::Guard,
     console: Arc<console::Console>,
     catalog: RwLock<Arc<Catalog>>,
     catalog_lock: Mutex<()>,
@@ -295,8 +297,15 @@ fn build(config: Config, engines: Option<Engines>, sink: Sink, port: u16) -> Res
         route_by_id,
         aliases,
     });
+    let guard = guard::Guard::new(guard::GuardPolicy {
+        rpm_limit: config.rpm_limit,
+        tpm_limit: config.tpm_limit,
+        block_prompt_secrets: config.block_prompt_secrets,
+        blocked_patterns: config.blocked_patterns,
+    });
     let app = App {
         reviews: Default::default(),
+        guard,
         benchmark: Default::default(),
         console,
         catalog: RwLock::new(catalog),
@@ -634,6 +643,21 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         || !body["model"].is_string()
     {
         return fail(400, "invalid_request", Some(trace), false);
+    }
+    let subject = customer.unwrap_or("__operator__");
+    if let Err(rej) = app.guard.check(subject, &body) {
+        return match rej {
+            guard::GuardRejection::RateLimited {
+                code,
+                retry_after_secs,
+            } => {
+                let mut res = fail(429, code, Some(trace), true);
+                res.headers_mut()
+                    .insert("retry-after", retry_after_secs.into());
+                res
+            }
+            guard::GuardRejection::PolicyBlocked { code } => fail(400, code, Some(trace), false),
+        };
     }
     if is_anthropic_in {
         let model_id = body["model"].as_str().unwrap();

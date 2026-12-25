@@ -34,6 +34,14 @@ pub struct Config {
     pub local_only: bool,
     #[serde(default, deserialize_with = "region_list")]
     pub allowed_regions: Option<Vec<String>>,
+    #[serde(default)]
+    pub rpm_limit: Option<u64>,
+    #[serde(default)]
+    pub tpm_limit: Option<u64>,
+    #[serde(default)]
+    pub block_prompt_secrets: bool,
+    #[serde(default)]
+    pub blocked_patterns: Vec<String>,
     pub allocations: Option<BTreeMap<String, usize>>,
     pub llama_server: Option<PathBuf>,
     #[serde(skip)]
