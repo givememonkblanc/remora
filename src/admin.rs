@@ -215,6 +215,7 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
             "/admin/rules" => Ok(json!(&*app.store.snapshot())),
             "/admin/keys" => app.store.list_api_keys(),
             "/admin/orgs" => app.store.org_summary(),
+            "/admin/audit" => app.store.list_audit_log(100),
             "/admin/ledger" => app.store.ledger(),
             "/admin/wallets" if app.store.prepaid => {
                 let wallets = app
@@ -263,10 +264,20 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
         }
         "/admin/keys/revoke" => {
             let input: RevokeKey = serde_json::from_slice(&bytes).map_err(|_| invalid)?;
-            return app.store.revoke_api_key(&input.id);
+            let res = app.store.revoke_api_key(&input.id);
+            if res.is_ok() {
+                app.store
+                    .record_audit("operator", "api_key.revoke", &input.id, "");
+            }
+            return res;
         }
         "/admin/reload" => {
-            return app.reload_from_disk();
+            let res = app.reload_from_disk();
+            if res.is_ok() {
+                app.store
+                    .record_audit("operator", "config.reload", "router.json", "");
+            }
+            return res;
         }
         "/admin/simulate" => {
             return simulate(app, serde_json::from_slice(&bytes).map_err(|_| invalid)?);

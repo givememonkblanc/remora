@@ -203,6 +203,73 @@ pub(super) fn render(app: &App, newly_issued: Option<&str>, err: Option<&str>, e
         }
     }
     html.push_str("</tbody></table></section>");
+
+    // 4. Recent async batch jobs
+    let batch_title = if en {
+        "Recent Batch Jobs"
+    } else {
+        "최근 배치 작업"
+    };
+    write!(
+        html,
+        r#"<section class="card"><h2>{batch_title}</h2><table><thead><tr><th>ID</th><th>Customer</th><th>Model</th><th>Status</th><th>Progress</th></tr></thead><tbody>"#
+    )
+    .unwrap();
+    if let Ok(list) = app.store.list_recent_batches(20)
+        && let Some(batches) = list["batches"].as_array()
+    {
+        if batches.is_empty() {
+            write!(html, r#"<tr><td colspan="5">—</td></tr>"#).unwrap();
+        } else {
+            for row in batches {
+                let id = esc(row["id"].as_str().unwrap_or(""));
+                let cust = esc(row["customer"].as_str().unwrap_or(""));
+                let model = esc(row["model"].as_str().unwrap_or(""));
+                let status = esc(row["status"].as_str().unwrap_or(""));
+                let completed = row["completed"].as_i64().unwrap_or(0);
+                let total = row["total"].as_i64().unwrap_or(0);
+                let failed = row["failed"].as_i64().unwrap_or(0);
+                write!(
+                    html,
+                    "<tr><td><code>{id}</code></td><td>{cust}</td><td><code>{model}</code></td><td>{status}</td><td>{completed}/{total} (err {failed})</td></tr>"
+                )
+                .unwrap();
+            }
+        }
+    }
+    html.push_str("</tbody></table></section>");
+
+    // 5. Operator audit log
+    let audit_title = if en {
+        "Operator Audit Log"
+    } else {
+        "운영 감사 로그"
+    };
+    write!(
+        html,
+        r#"<section class="card"><h2>{audit_title}</h2><table><thead><tr><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>"#
+    )
+    .unwrap();
+    if let Ok(log) = app.store.list_audit_log(25)
+        && let Some(entries) = log["entries"].as_array()
+    {
+        if entries.is_empty() {
+            write!(html, r#"<tr><td colspan="4">—</td></tr>"#).unwrap();
+        } else {
+            for row in entries {
+                let actor = esc(row["actor"].as_str().unwrap_or(""));
+                let action = esc(row["action"].as_str().unwrap_or(""));
+                let target = esc(row["target"].as_str().unwrap_or(""));
+                let detail = esc(row["detail"].as_str().unwrap_or(""));
+                write!(
+                    html,
+                    "<tr><td>{actor}</td><td><code>{action}</code></td><td><code>{target}</code></td><td>{detail}</td></tr>"
+                )
+                .unwrap();
+            }
+        }
+    }
+    html.push_str("</tbody></table></section>");
     html
 }
 

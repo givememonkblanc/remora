@@ -59,6 +59,15 @@ pub(crate) fn initialize(conn: &Connection) -> rusqlite::Result<()> {
           created INTEGER NOT NULL DEFAULT(unixepoch())
         );
         CREATE INDEX IF NOT EXISTS files_customer_created ON files(customer, created DESC);
+        CREATE TABLE IF NOT EXISTS audit_log(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          at INTEGER NOT NULL DEFAULT(unixepoch()),
+          actor TEXT NOT NULL,
+          action TEXT NOT NULL,
+          target TEXT NOT NULL,
+          detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at DESC, id DESC);
         ",
     )
 }
@@ -127,6 +136,15 @@ impl Store {
                 tpm_limit.map(|v| v as i64),
             ],
         ))?;
+        let _ = ledger.conn.execute(
+            "INSERT INTO audit_log(actor, action, target, detail) VALUES(?1, ?2, ?3, ?4)",
+            params![
+                "operator",
+                "api_key.create",
+                &id,
+                format!("org={org} customer={customer} label={label}")
+            ],
+        );
         Ok(json!({
             "id": id,
             "org": org,
@@ -682,6 +700,61 @@ impl Store {
             }))?;
             let orgs = db(mapped.collect::<rusqlite::Result<Vec<_>>>())?;
             Ok(json!({"orgs": orgs}))
+        })
+    }
+
+    pub(crate) fn record_audit(&self, actor: &str, action: &str, target: &str, detail: &str) {
+        if let Ok(ledger) = self.db.lock() {
+            let _ = ledger.conn.execute(
+                "INSERT INTO audit_log(actor, action, target, detail) VALUES(?1, ?2, ?3, ?4)",
+                params![actor, action, target, detail],
+            );
+        }
+    }
+
+    pub(crate) fn list_audit_log(&self, limit: usize) -> Check<Value> {
+        let cap = limit.clamp(1, 200) as i64;
+        self.read(|conn| {
+            let mut stmt = db(conn.prepare(
+                "SELECT id, at, actor, action, target, detail
+                 FROM audit_log ORDER BY at DESC, id DESC LIMIT ?1",
+            ))?;
+            let mapped = db(stmt.query_map([cap], |r| {
+                Ok(json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "at": r.get::<_, i64>(1)?,
+                    "actor": r.get::<_, String>(2)?,
+                    "action": r.get::<_, String>(3)?,
+                    "target": r.get::<_, String>(4)?,
+                    "detail": r.get::<_, String>(5)?,
+                }))
+            }))?;
+            let entries = db(mapped.collect::<rusqlite::Result<Vec<_>>>())?;
+            Ok(json!({"entries": entries}))
+        })
+    }
+
+    pub(crate) fn list_recent_batches(&self, limit: usize) -> Check<Value> {
+        let cap = limit.clamp(1, 50) as i64;
+        self.read(|conn| {
+            let mut stmt = db(conn.prepare(
+                "SELECT id, customer, model, status, total, completed, failed, created
+                 FROM batches ORDER BY created DESC, id DESC LIMIT ?1",
+            ))?;
+            let mapped = db(stmt.query_map([cap], |r| {
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "customer": r.get::<_, String>(1)?,
+                    "model": r.get::<_, String>(2)?,
+                    "status": r.get::<_, String>(3)?,
+                    "total": r.get::<_, i64>(4)?,
+                    "completed": r.get::<_, i64>(5)?,
+                    "failed": r.get::<_, i64>(6)?,
+                    "created": r.get::<_, i64>(7)?,
+                }))
+            }))?;
+            let batches = db(mapped.collect::<rusqlite::Result<Vec<_>>>())?;
+            Ok(json!({"batches": batches}))
         })
     }
 }
