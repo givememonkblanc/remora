@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="docs/brand/social.png" alt="Remora — LLM routing gateway in Rust" width="100%">
+  <img src="docs/brand/social.png" alt="Remora — Local LLM gateway and cost router" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/givememonkblanc/remora/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/remora/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/givememonkblanc/remora/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/remora?include_prereleases&label=release" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Rust-single%20binary-orange.svg" alt="Rust">
+  <img src="https://img.shields.io/badge/Rust-single%20binary-orange.svg" alt="Rust · single binary">
   <a href="https://github.com/givememonkblanc/remora/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/remora?style=social" alt="GitHub stars"></a>
 </p>
 
-<h3 align="center">Cut Claude Code, OpenCode, Aider, Cline &amp; Manta API bills by 43–50% — one Rust binary, 10-second setup.</h3>
+<h3 align="center">Route each coding request to a model and see what it costs.</h3>
 
 <p align="center">
-  Self-hosted proxy speaking both <strong>Anthropic <code>/v1/messages</code></strong> and <strong>OpenAI <code>/v1/chat/completions</code></strong>. Routes routine coding turns to local/cheap models, escalates hard edits to Claude / GPT-5.4 / Gemini 4 Neon, and strips 58% of bloated JSON tool schemas — zero markup, zero external DB, zero YAML.
+  Connect <strong>OpenAI</strong> and <strong>Anthropic</strong> clients to one Rust gateway. Use local models for routine work and escalate harder edits. In a four-task pilot, routing cut costs by <strong>43.6%</strong> with two tasks solved on each path.
 </p>
 
 <p align="center">
@@ -22,8 +22,7 @@
   <a href="#measured-benchmarks-honest-numbers-including-caveats">Benchmarks</a> ·
   <a href="#why-remora">Why Remora</a> ·
   <a href="docs/playground.html">Offline Playground</a> ·
-  <a href="README.ko.md">한국어</a> ·
-  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a>
+  <a href="README.ko.md">한국어</a>
 </p>
 
 ---
@@ -308,4 +307,17 @@ The operator console bundles Pretendard under the SIL Open Font License 1.1 ([li
 
 <p align="center">
   <sub>If Remora saves you money on coding-agent API bills, consider giving the repo a ⭐ — it helps other developers discover it!</sub>
+</p>
+
+---
+
+<p align="center">
+  <strong>Manta Ecosystem</strong>
+  <br>
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide">Manta IDE</a> ·
+  <strong>Remora</strong> ·
+  <a href="https://github.com/givememonkblanc/fin">Fin</a> ·
+  <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
+  Manta Train (private)
 </p>

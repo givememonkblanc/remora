@@ -1,6 +1,41 @@
-# Remora by Manta
+<p align="center">
+  <img src="docs/brand/social.png" alt="Remora — Local LLM gateway and cost router" width="100%">
+</p>
 
-[English](README.md) · [라우팅 실험실](docs/playground.html) · [고객별 판매 규칙](docs/sales-rules.md) · [운영 콘솔](#운영-콘솔)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/remora/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/remora/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/givememonkblanc/remora/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/remora?include_prereleases&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Rust-single%20binary-orange.svg" alt="Rust · single binary">
+  <a href="https://github.com/givememonkblanc/remora/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/remora?style=social" alt="GitHub stars"></a>
+</p>
+
+<h3 align="center">요청마다 모델을 선택하고 실제 호출 비용을 확인하세요.</h3>
+
+<p align="center">
+  하나의 Rust 게이트웨이에서 <strong>OpenAI</strong>와 <strong>Anthropic</strong> 형식의 요청을 받습니다. 작업에 맞춰 로컬 모델과 외부 API를 선택하고, 장애 전환을 포함한 각 시도의 사용량과 추정 비용을 SQLite에 기록합니다.
+</p>
+
+<p align="center">
+  <a href="#로컬-실행">로컬 실행</a> ·
+  <a href="#운영-콘솔">운영 콘솔</a> ·
+  <a href="#kpi와-벤치마크">벤치마크</a> ·
+  <a href="docs/playground.html">라우팅 실험실</a> ·
+  <a href="docs/sales-rules.md">판매 규칙</a> ·
+  <a href="README.md">English</a>
+</p>
+
+---
+
+<p align="center">
+  <img src="docs/remora-demo.gif" alt="Remora 라우팅과 요청별 비용을 보여주는 운영 콘솔" width="100%">
+  <br>
+  <sub>운영 콘솔에서 모델 선택, 장애 전환과 시도별 비용 기록을 확인합니다. <a href="https://github.com/givememonkblanc/remora/releases/tag/v0.2.0">영상 보기</a></sub>
+</p>
+
+---
+
+## 게이트웨이 구성
 
 Remora(레모라)는 여러 공급처의 모델을 하나의 OpenAI 호환 API로 제공하는 자체 호스팅 Rust 라우터다. 고객은 모델명 하나로 호출하고, 운영자는 처리 지역과 공급처 우선순위를 설정한다. 허용한 범위 안에서 장애 전환을 처리하고 사용량과 매입 비용을 추정한다.
 
@@ -157,3 +192,16 @@ vLLM·Ollama 통신, 워커 배치와 vGPU 할당 설계는 [런타임·GPU 아�
 ## Arena 평가 기반 모델 자동 선택
 
 `./remora plan examples/adaptive.json examples/adaptive-cases.json`으로 모의 점수를 사용한 여섯 시나리오를 확인한다. [Arena 평가 연결과 Reef 측정 방법](docs/adaptive.md)에 따라 고객별로 자동 선택을 켤 수 있다.
+
+---
+
+<p align="center">
+  <strong>Manta 생태계</strong>
+  <br>
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide">Manta IDE</a> ·
+  <strong>Remora</strong> ·
+  <a href="https://github.com/givememonkblanc/fin">Fin</a> ·
+  <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
+  Manta Train (비공개)
+</p>
