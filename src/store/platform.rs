@@ -212,28 +212,29 @@ impl Store {
             return None;
         }
         let hash = sha256_hex(token);
-        let ledger = self.db.lock().unwrap();
-        ledger
-            .conn
-            .query_row(
-                "SELECT id, org, customer, rpm_limit, tpm_limit
-                 FROM api_keys WHERE key_hash = ?1 AND revoked IS NULL",
-                [hash],
-                |r| {
-                    let rpm: Option<i64> = r.get(3)?;
-                    let tpm: Option<i64> = r.get(4)?;
-                    Ok(AuthenticatedKey {
-                        id: r.get(0)?,
-                        org: r.get(1)?,
-                        customer: r.get(2)?,
-                        rpm_limit: rpm.and_then(|v| u64::try_from(v).ok()),
-                        tpm_limit: tpm.and_then(|v| u64::try_from(v).ok()),
-                    })
-                },
-            )
-            .optional()
-            .ok()
-            .flatten()
+        self.read(|conn| {
+            let row = db(conn
+                .query_row(
+                    "SELECT id, org, customer, rpm_limit, tpm_limit
+                     FROM api_keys WHERE key_hash = ?1 AND revoked IS NULL",
+                    [hash],
+                    |r| {
+                        let rpm: Option<i64> = r.get(3)?;
+                        let tpm: Option<i64> = r.get(4)?;
+                        Ok(AuthenticatedKey {
+                            id: r.get(0)?,
+                            org: r.get(1)?,
+                            customer: r.get(2)?,
+                            rpm_limit: rpm.and_then(|v| u64::try_from(v).ok()),
+                            tpm_limit: tpm.and_then(|v| u64::try_from(v).ok()),
+                        })
+                    },
+                )
+                .optional())?;
+            Ok(row)
+        })
+        .ok()
+        .flatten()
     }
 
     pub(crate) fn create_batch(

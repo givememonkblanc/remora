@@ -355,7 +355,11 @@ async fn dispatch(app: &App, req: Request) -> Response {
             let Ok(Form(input)) = Form::<keys::RevokeForm>::from_request(req, &()).await else {
                 return StatusCode::BAD_REQUEST.into_response();
             };
-            let _ = keys::revoke_key(app, input);
+            let key_id = input.id.trim().to_owned();
+            if keys::revoke_key(app, input).is_ok() {
+                app.store
+                    .record_audit("console", "api_key.revoke", &key_id, "");
+            }
             return Redirect::to("/console?page=keys").into_response();
         }
         if path == "/console/logout" {

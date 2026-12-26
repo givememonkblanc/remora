@@ -9,10 +9,10 @@ services:
       - ..:/app:ro
       - remora-config:/etc/remora:ro
       - remora-state:/var/lib/remora
-    command: ["/app/target/release/remora", "/etc/remora/router.json"]
+    command: ["/app/target/release/remora", "route", "/etc/remora/router.json"]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8343/healthz || exit 1"]
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8343 && printf 'GET /healthz HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
       interval: 15s
       timeout: 3s
       retries: 3

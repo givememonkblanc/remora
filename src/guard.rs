@@ -85,6 +85,12 @@ impl Guard {
         }
         let est_tokens = estimate_tokens(body);
         let mut map = self.buckets.lock().unwrap();
+        if map.len() > 1024 {
+            map.retain(|_, q| {
+                q.back()
+                    .is_some_and(|&(ts, _)| now.saturating_duration_since(ts) < WINDOW)
+            });
+        }
         let queue = map.entry(subject.to_owned()).or_default();
         while let Some(&(ts, _)) = queue.front() {
             if now.saturating_duration_since(ts) >= WINDOW {
@@ -131,35 +137,45 @@ fn check_moderation(
     block_secrets: bool,
     blocked_lower: &[String],
 ) -> Result<(), GuardRejection> {
-    let Some(messages) = body["messages"].as_array() else {
-        return Ok(());
-    };
-    for msg in messages {
-        let check_text = |text: &str| -> Result<(), GuardRejection> {
-            if block_secrets && contains_secret(text) {
+    let check_text = |text: &str| -> Result<(), GuardRejection> {
+        if block_secrets && contains_secret(text) {
+            return Err(GuardRejection::PolicyBlocked {
+                code: "moderation_secret_blocked",
+            });
+        }
+        if !blocked_lower.is_empty() {
+            let low = text.to_ascii_lowercase();
+            if blocked_lower.iter().any(|p| low.contains(p)) {
                 return Err(GuardRejection::PolicyBlocked {
-                    code: "moderation_secret_blocked",
+                    code: "content_policy_violation",
                 });
             }
-            if !blocked_lower.is_empty() {
-                let low = text.to_ascii_lowercase();
-                if blocked_lower.iter().any(|p| low.contains(p)) {
-                    return Err(GuardRejection::PolicyBlocked {
-                        code: "content_policy_violation",
-                    });
+        }
+        Ok(())
+    };
+    if let Some(messages) = body["messages"].as_array() {
+        for msg in messages {
+            if let Some(s) = msg["content"].as_str() {
+                check_text(s)?;
+            } else if let Some(parts) = msg["content"].as_array() {
+                for part in parts {
+                    if let Some(s) = part["text"].as_str() {
+                        check_text(s)?;
+                    }
                 }
             }
-            Ok(())
-        };
-        if let Some(s) = msg["content"].as_str() {
-            check_text(s)?;
-        } else if let Some(parts) = msg["content"].as_array() {
-            for part in parts {
-                if let Some(s) = part["text"].as_str() {
+        }
+    }
+    match body.get("input") {
+        Some(Value::String(s)) => check_text(s)?,
+        Some(Value::Array(arr)) => {
+            for item in arr {
+                if let Some(s) = item.as_str() {
                     check_text(s)?;
                 }
             }
         }
+        _ => {}
     }
     Ok(())
 }
@@ -171,6 +187,10 @@ fn contains_secret(text: &str) -> bool {
     const PREFIXES: &[&str] = &[
         "sk-ant-",
         "sk-proj-",
+        "sk-or-",
+        "sk_live_",
+        "rk_live_",
+        "rmk_",
         "ghp_",
         "gho_",
         "github_pat_",

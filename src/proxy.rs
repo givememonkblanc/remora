@@ -145,7 +145,8 @@ impl Attempt {
                 billable: outcome == "ok"
                     || (result == "ok"
                         && meter.finish == Some("length")
-                        && meter.first_ms.is_some()),
+                        && meter.first_ms.is_some())
+                    || (http == 499 && meter.output.unwrap_or(0) > 0),
                 input: meter.input,
                 output: meter.output,
                 buy: crate::rules::Rates::purchase(model),

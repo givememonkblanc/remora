@@ -127,7 +127,7 @@ pub(super) fn render(app: &App, newly_issued: Option<&str>, err: Option<&str>, e
     };
     write!(
         html,
-        r#"<section class="card"><h2>{org_title}</h2><table><thead><tr><th>Org</th><th>Active Keys</th><th>Total Keys</th><th>Requests</th><th>Tokens</th></tr></thead><tbody>"#
+        r#"<section class="card"><h2>{org_title}</h2><table><thead><tr><th>Org</th><th>Active Keys</th><th>Total Keys</th><th>Requests</th><th>Revenue (nUSD)</th></tr></thead><tbody>"#
     )
     .unwrap();
     if let Ok(summary) = app.store.org_summary()
@@ -141,10 +141,10 @@ pub(super) fn render(app: &App, newly_issued: Option<&str>, err: Option<&str>, e
                 let active = row["activeKeys"].as_u64().unwrap_or(0);
                 let total = row["totalKeys"].as_u64().unwrap_or(0);
                 let reqs = row["requests"].as_u64().unwrap_or(0);
-                let toks = row["tokens"].as_u64().unwrap_or(0);
+                let rev = row["revenueNanoUsd"].as_i64().unwrap_or(0);
                 write!(
                     html,
-                    "<tr><td><code>{org}</code></td><td>{active}</td><td>{total}</td><td>{reqs}</td><td>{toks}</td></tr>"
+                    "<tr><td><code>{org}</code></td><td>{active}</td><td>{total}</td><td>{reqs}</td><td>{rev}</td></tr>"
                 )
                 .unwrap();
             }
@@ -179,7 +179,7 @@ pub(super) fn render(app: &App, newly_issued: Option<&str>, err: Option<&str>, e
                     .as_u64()
                     .map(|v| format!("{v} tpm"))
                     .unwrap_or_else(|| "—".into());
-                let revoked = !row["revoked"].is_null();
+                let revoked = !row["revokedAt"].is_null() || row["active"].as_bool() == Some(false);
                 let status = if revoked {
                     if en { "Revoked" } else { "폐기됨" }
                 } else if en {
