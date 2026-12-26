@@ -216,6 +216,9 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
             "/admin/keys" => app.store.list_api_keys(),
             "/admin/orgs" => app.store.org_summary(),
             "/admin/audit" => app.store.list_audit_log(100),
+            "/admin/teaching/jobs" => {
+                crate::platform::handle_admin_teaching(app, "GET", "/admin/teaching/jobs", &[])
+            }
             "/admin/ledger" => app.store.ledger(),
             "/admin/wallets" if app.store.prepaid => {
                 let wallets = app
@@ -278,6 +281,9 @@ async fn execute(app: &App, req: Request) -> Check<Value> {
                     .record_audit("operator", "config.reload", "router.json", "");
             }
             return res;
+        }
+        path if path.starts_with("/admin/teaching/") => {
+            return crate::platform::handle_admin_teaching(app, "POST", path, &bytes);
         }
         "/admin/simulate" => {
             return simulate(app, serde_json::from_slice(&bytes).map_err(|_| invalid)?);

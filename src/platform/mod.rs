@@ -3,16 +3,19 @@
 //! - `batches`: `/v1/batches` + crash recovery
 //! - `files`: `/v1/files`
 //! - `billing`: `/v1/billing/webhook`
+//! - `teaching`: `/v1/teaching/jobs` + `/admin/teaching/*` (SLM Teaching Cloud)
 
 mod batches;
 mod billing;
 mod embeddings;
 mod files;
+mod teaching;
 
 pub(crate) use batches::{handle_batches, resume_pending_batches};
 pub(crate) use billing::handle_billing_webhook;
 pub(crate) use embeddings::handle_embeddings;
 pub(crate) use files::handle_files;
+pub(crate) use teaching::{handle_admin_teaching, handle_teaching};
 
 use crate::{App, error, guard};
 use axum::response::Response;

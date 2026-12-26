@@ -65,7 +65,7 @@ pub(crate) async fn handle_files(app: &Arc<App>, req: Request, customer: Option<
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let Ok(bytes) = to_bytes(req.into_body(), 8 * 1024 * 1024).await else {
+    let Ok(bytes) = to_bytes(req.into_body(), 64 * 1024 * 1024).await else {
         return error(413, "body_too_large", None, false);
     };
 

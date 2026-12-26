@@ -1,5 +1,6 @@
 pub(crate) mod kpi;
 pub(crate) mod platform;
+pub(crate) mod teaching;
 pub(crate) mod wallet;
 mod writer;
 use crate::{
@@ -101,6 +102,7 @@ impl Store {
         }
         wallet::initialize(&tx, prepaid)?;
         platform::initialize(&tx)?;
+        teaching::initialize(&tx)?;
         let accepted = tx
             .prepare("SELECT customer,count(*) FROM requests GROUP BY customer")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

@@ -13,12 +13,21 @@ use std::{
 
 const WINDOW: Duration = Duration::from_secs(60);
 
+const DEFAULT_CLOUD_FORBIDDEN_MARKERS: &[&str] = &[
+    "[internal-only]",
+    "[confidential]",
+    "[cloud-forbidden]",
+    "-----begin ",
+    "private key-----",
+];
+
 #[derive(Default, Clone)]
 pub struct GuardPolicy {
     pub rpm_limit: Option<u64>,
     pub tpm_limit: Option<u64>,
     pub block_prompt_secrets: bool,
     pub blocked_patterns: Vec<String>,
+    pub cloud_forbidden_patterns: Vec<String>,
 }
 
 pub enum GuardRejection {
@@ -34,6 +43,7 @@ pub enum GuardRejection {
 pub struct Guard {
     policy: GuardPolicy,
     blocked_lower: Vec<String>,
+    cloud_forbidden_lower: Vec<String>,
     buckets: Mutex<HashMap<String, VecDeque<(Instant, u64)>>>,
 }
 
@@ -45,11 +55,42 @@ impl Guard {
             .map(|p| p.trim().to_ascii_lowercase())
             .filter(|p| !p.is_empty())
             .collect();
+        let cloud_forbidden_lower = policy
+            .cloud_forbidden_patterns
+            .iter()
+            .map(|p| p.trim().to_ascii_lowercase())
+            .filter(|p| !p.is_empty())
+            .collect();
         Self {
             policy,
             blocked_lower,
+            cloud_forbidden_lower,
             buckets: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Returns `true` when the payload carries internal/confidential data that MUST NEVER be sent
+    /// to external cloud models (Claude/OpenAI/Gemini) and must stay strictly on local/internal SLMs.
+    pub fn is_cloud_forbidden(&self, body: &Value) -> bool {
+        let mut matched = false;
+        visit_body_texts(body, &mut |text| {
+            if matched {
+                return;
+            }
+            if contains_secret(text) {
+                matched = true;
+                return;
+            }
+            let low = text.to_ascii_lowercase();
+            if DEFAULT_CLOUD_FORBIDDEN_MARKERS
+                .iter()
+                .any(|m| low.contains(m))
+                || self.cloud_forbidden_lower.iter().any(|p| low.contains(p))
+            {
+                matched = true;
+            }
+        });
+        matched
     }
 
     #[cfg(test)]
@@ -132,50 +173,60 @@ impl Guard {
     }
 }
 
-fn check_moderation(
-    body: &Value,
-    block_secrets: bool,
-    blocked_lower: &[String],
-) -> Result<(), GuardRejection> {
-    let check_text = |text: &str| -> Result<(), GuardRejection> {
-        if block_secrets && contains_secret(text) {
-            return Err(GuardRejection::PolicyBlocked {
-                code: "moderation_secret_blocked",
-            });
-        }
-        if !blocked_lower.is_empty() {
-            let low = text.to_ascii_lowercase();
-            if blocked_lower.iter().any(|p| low.contains(p)) {
-                return Err(GuardRejection::PolicyBlocked {
-                    code: "content_policy_violation",
-                });
-            }
-        }
-        Ok(())
-    };
+fn visit_body_texts(body: &Value, f: &mut impl FnMut(&str)) {
     if let Some(messages) = body["messages"].as_array() {
         for msg in messages {
             if let Some(s) = msg["content"].as_str() {
-                check_text(s)?;
+                f(s);
             } else if let Some(parts) = msg["content"].as_array() {
                 for part in parts {
                     if let Some(s) = part["text"].as_str() {
-                        check_text(s)?;
+                        f(s);
                     }
                 }
             }
         }
     }
     match body.get("input") {
-        Some(Value::String(s)) => check_text(s)?,
+        Some(Value::String(s)) => f(s),
         Some(Value::Array(arr)) => {
             for item in arr {
                 if let Some(s) = item.as_str() {
-                    check_text(s)?;
+                    f(s);
                 }
             }
         }
         _ => {}
+    }
+}
+
+fn check_moderation(
+    body: &Value,
+    block_secrets: bool,
+    blocked_lower: &[String],
+) -> Result<(), GuardRejection> {
+    let mut err: Option<GuardRejection> = None;
+    visit_body_texts(body, &mut |text| {
+        if err.is_some() {
+            return;
+        }
+        if block_secrets && contains_secret(text) {
+            err = Some(GuardRejection::PolicyBlocked {
+                code: "moderation_secret_blocked",
+            });
+            return;
+        }
+        if !blocked_lower.is_empty() {
+            let low = text.to_ascii_lowercase();
+            if blocked_lower.iter().any(|p| low.contains(p)) {
+                err = Some(GuardRejection::PolicyBlocked {
+                    code: "content_policy_violation",
+                });
+            }
+        }
+    });
+    if let Some(e) = err {
+        return Err(e);
     }
     Ok(())
 }
@@ -364,5 +415,18 @@ mod tests {
                 code: "content_policy_violation"
             })
         ));
+    }
+
+    #[test]
+    fn detects_cloud_forbidden_internal_only_data() {
+        let g = Guard::new(GuardPolicy {
+            cloud_forbidden_patterns: vec!["project-titan-secret".into()],
+            ..Default::default()
+        });
+        assert!(!g.is_cloud_forbidden(&req("Explain Rust ownership", 64)));
+        assert!(g.is_cloud_forbidden(&req("[CONFIDENTIAL] Q4 customer list", 64)));
+        assert!(g.is_cloud_forbidden(&req("[INTERNAL-ONLY] salary sheet", 64)));
+        assert!(g.is_cloud_forbidden(&req("Spec for Project-Titan-Secret module", 64)));
+        assert!(g.is_cloud_forbidden(&req("Use key sk-ant-1234567890abcdef", 64)));
     }
 }

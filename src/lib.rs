@@ -315,6 +315,7 @@ fn build(config: Config, engines: Option<Engines>, sink: Sink, port: u16) -> Res
         tpm_limit: config.tpm_limit,
         block_prompt_secrets: config.block_prompt_secrets,
         blocked_patterns: config.blocked_patterns,
+        cloud_forbidden_patterns: config.cloud_forbidden_patterns,
     });
     let app = App {
         reviews: Default::default(),
@@ -642,6 +643,10 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
     if path == "/v1/files" || path.starts_with("/v1/files/") {
         return platform::handle_files(&app, req, customer).await;
     }
+    if path == "/v1/teaching/jobs" || path.starts_with("/v1/teaching/jobs/") {
+        return platform::handle_teaching(&app, req, customer, &guard_subject, key_rpm, key_tpm)
+            .await;
+    }
     if path == "/v1/batches" || path.starts_with("/v1/batches/") {
         return platform::handle_batches(
             &app,
@@ -771,9 +776,30 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
         None
     };
     let offer = sale.map(|(_, _, offer)| offer);
-    let mut plan = match rules::plan(&app, &mut body, region.as_deref(), local_only, offer, None) {
+    let cloud_forbidden = app.guard.is_cloud_forbidden(&body);
+    let effective_local_only = local_only || cloud_forbidden;
+    let mut plan = match rules::plan(
+        &app,
+        &mut body,
+        region.as_deref(),
+        effective_local_only,
+        offer,
+        None,
+    ) {
         Ok(plan) => plan,
-        Err((status, code)) => return fail(status, code, Some(trace), false),
+        Err((status, code)) => {
+            if cloud_forbidden && !local_only {
+                let target_model = body["model"].as_str().unwrap_or("");
+                app.store.record_audit(
+                    customer.unwrap_or("operator"),
+                    "data_sovereignty.cloud_blocked",
+                    target_model,
+                    "blocked external cloud dispatch for internal-only payload",
+                );
+                return fail(403, "cloud_data_forbidden", Some(trace), false);
+            }
+            return fail(status, code, Some(trace), false);
+        }
     };
     if let Some(seconds) = plan.retry_after {
         let mut res = fail(429, "provider_cooldown", Some(trace), true);
@@ -863,6 +889,10 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
                 }
             }
         }
+    }
+    if cloud_forbidden {
+        res.headers_mut()
+            .insert("x-remora-data-tier", "internal-only".parse().unwrap());
     }
     if customer.is_some() {
         res.headers_mut().insert(

@@ -466,7 +466,10 @@ impl Store {
         if filename.is_empty()
             || filename.len() > 160
             || filename.contains(['/', '\\', '\0'])
-            || !matches!(purpose, "batch" | "fine-tune" | "assistants" | "evals")
+            || !matches!(
+                purpose,
+                "batch" | "fine-tune" | "assistants" | "evals" | "teaching" | "teaching-artifact"
+            )
             || content.is_empty()
         {
             return Err((400, "invalid_file_upload"));

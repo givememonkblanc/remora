@@ -43,6 +43,8 @@ pub struct Config {
     #[serde(default)]
     pub blocked_patterns: Vec<String>,
     #[serde(default)]
+    pub cloud_forbidden_patterns: Vec<String>,
+    #[serde(default)]
     pub bind_address: Option<String>,
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
