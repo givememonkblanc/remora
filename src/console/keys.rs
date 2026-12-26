@@ -212,7 +212,10 @@ mod tests {
 
     #[test]
     fn html_escaping_and_rate_limit_parsing() {
-        assert_eq!(esc(r#"<script>"a&b"</script>"#), "&lt;script&gt;&quot;a&amp;b&quot;&lt;/script&gt;");
+        assert_eq!(
+            esc(r#"<script>"a&b"</script>"#),
+            "&lt;script&gt;&quot;a&amp;b&quot;&lt;/script&gt;"
+        );
         assert_eq!(parse_opt_u64(""), Ok(None));
         assert_eq!(parse_opt_u64(" 60 "), Ok(Some(60)));
         assert!(parse_opt_u64("0").is_err());
