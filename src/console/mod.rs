@@ -2,6 +2,7 @@ mod catalog;
 mod charts;
 mod control;
 mod data;
+mod keys;
 mod kpi;
 mod providers;
 mod view;
@@ -326,6 +327,37 @@ async fn dispatch(app: &App, req: Request) -> Response {
                     .into_response(),
             };
         }
+        if path == "/console/keys/create" {
+            if session.is_none() || app.serving {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let (en, _) = resolve_lang(req.headers(), &Options::default());
+            let Ok(Form(input)) = Form::<keys::CreateForm>::from_request(req, &()).await else {
+                return StatusCode::BAD_REQUEST.into_response();
+            };
+            let (issued, err) = match keys::create_key(app, input) {
+                Ok(secret) => (Some(secret), None),
+                Err(code) => (None, Some(code)),
+            };
+            let panel = keys::render(app, issued.as_deref(), err, en);
+            let dashboard = data::Dashboard::live(app, 24, false).await;
+            let options = Options {
+                page: Some("keys".into()),
+                ..Default::default()
+            };
+            return Html(view::render(&dashboard, &options, true, false, &panel, en))
+                .into_response();
+        }
+        if path == "/console/keys/revoke" {
+            if session.is_none() || app.serving {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let Ok(Form(input)) = Form::<keys::RevokeForm>::from_request(req, &()).await else {
+                return StatusCode::BAD_REQUEST.into_response();
+            };
+            let _ = keys::revoke_key(app, input);
+            return Redirect::to("/console?page=keys").into_response();
+        }
         if path == "/console/logout" {
             console
                 .sessions
@@ -398,6 +430,7 @@ async fn dispatch(app: &App, req: Request) -> Response {
                             | "models"
                             | "kpi"
                             | "usage"
+                            | "keys"
                             | "requests"
                             | "guide"
                     )
@@ -448,6 +481,8 @@ async fn dispatch(app: &App, req: Request) -> Response {
         control::editor(app, &effective_options, None)
     } else if live && !app.serving && effective_options.page.as_deref() == Some("connect") {
         providers::render(app, effective_options.saved.as_deref(), en)
+    } else if live && !app.serving && effective_options.page.as_deref() == Some("keys") {
+        keys::render(app, None, None, en)
     } else if live && !app.serving && effective_options.page.as_deref() == Some("usage") {
         let mut panel = if app.store.prepaid {
             wallet::render(app).unwrap_or_else(|_| {

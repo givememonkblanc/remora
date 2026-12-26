@@ -48,13 +48,14 @@ pub(super) fn latency(s: Stats) -> String {
     }
 }
 
-const PAGES: [(&str, &str, &str); 8] = [
+const PAGES: [(&str, &str, &str); 9] = [
     ("models", "All Models", "전체 모델"),
     ("connect", "Connect", "연결"),
     ("overview", "Overview", "현황"),
     ("requests", "Logs", "기록"),
     ("routes", "Routing", "라우팅 규칙"),
     ("usage", "Usage", "상세 사용량"),
+    ("keys", "Orgs & Keys", "조직 · API 키"),
     ("kpi", "KPI", "KPI"),
     ("guide", "API Guide", "API 가이드"),
 ];
@@ -65,10 +66,11 @@ const PRIMARY_NAV: [(&str, &str, &str); 3] = [
     ("requests", "Logs", "기록"),
 ];
 
-const ADVANCED_NAV: [(&str, &str, &str); 5] = [
+const ADVANCED_NAV: [(&str, &str, &str); 6] = [
     ("models", "All Models", "전체 모델"),
     ("routes", "Routing", "라우팅 규칙"),
     ("usage", "Usage", "상세 사용량"),
+    ("keys", "Orgs & Keys", "조직 · API 키"),
     ("kpi", "KPI", "KPI"),
     ("guide", "API Guide", "API 가이드"),
 ];
@@ -692,7 +694,7 @@ pub fn render(
             html.push_str(&metrics(d, en));
             html.push_str(&models(d, true, false, en));
         }
-        "kpi" => html.push_str(panel),
+        "kpi" | "keys" => html.push_str(panel),
         "requests" => html.push_str(&requests(d, options, en)),
         "routes" => {
             html.push_str(panel);
